@@ -304,7 +304,7 @@
         "test/check-tests.test.js › 도구 실행: 시험 파일이 읽다가 죽으면 1로 끝나고, 그 파일의 시험이 없어졌다고 알려 준다",
         "test/check-tests.test.js › 도구 실행: test 폴더 안에 시험이 하나도 없는 .js 파일이 있으면 1로 끝난다 (시험이 조용히 사라지는 길이기 때문)",
         "test/check-tests.test.js › 도구 실행: 실패나 다른 문제가 있는 실행에서는 --add를 붙여도 기준선 파일을 고치지 않는다",
-        "test/check-tests.test.js › 도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 결과표에 문제가 없어도 그 값 그대로 끝난다",
+        "test/check-tests.test.js › 도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 시험 쪽에 문제가 하나도 없어도 그 값 그대로 끝나고, 결과표에는 그 사실 하나만 문제로 적힌다",
         "test/check-tests.test.js › 도구 실행: 시험 결과 기록을 읽을 수 없으면, 시험 프로그램이 0으로 끝났어도 통과시키지 않는다",
         "test/check-tests.test.js › 도구 실행: 도구가 쓴 임시 폴더를 남기지 않는다",
         "test/check-tests.test.js › 도구 실행: 설정 파일(.env)이 있는 폴더에서는 시험을 돌리지 않는다 (실제 봇 폴더 보호)",
@@ -326,7 +326,16 @@
         "test/check-tests.test.js › 시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리켜도, 시험용 저장소를 만들고 도구를 돌리는 일이 그 저장소를 건드리지 않는다",
         "test/check-tests.test.js › 도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 시험 폴더의 저장소에서 이전 기준선 파일을 읽는다",
         "test/check-tests.test.js › 도구 실행: 비교할 지점을 주지 않아도, 받아 둔 origin/main이 있으면 그것의 기준선 파일과 비교한다",
-        "test/check-tests.test.js › 도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 읽은 파일은 거기 없으면(링크를 거쳐 읽은 경우 등), 처음 넣는 변경으로 알고 통과시키지 않는다"
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 읽은 파일은 거기 없으면(링크를 거쳐 읽은 경우 등), 처음 넣는 변경으로 알고 통과시키지 않는다",
+        "test/check-tests.test.js › 시험 파일: 진짜 git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE을 물려받은 채로 돌려도, 위의 도우미 시험이 통과하고 훅을 부른 저장소는 그대로다",
+        "test/check-tests.test.js › 도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 도구가 돌리는 시험이 그 저장소에 커밋이나 설정을 남기지 않는다",
+        "test/check-tests.test.js › 도구 실행: 지금 커밋이 받아 둔 origin/main 그 자체이면, 이전 것과 비교했다고 하지 않고 커밋하지 않은 변경만 비교했다고 알린다",
+        "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main이 지금 커밋보다 앞서 있기만 하면(내가 더한 커밋은 없음), 앞선 쪽에만 있는 시험 때문에 실패하지 않는다",
+        "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main과 내 작업이 서로 갈라져 나아갔으면, 갈라져 나온 지점의 기준선 파일과 비교한다 (앞선 쪽에만 있는 시험 때문에 실패하지 않는다)",
+        "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점과 비교할 때도, 내 작업이 기준선 파일을 덧붙이기 말고 고친 것은 걸린다",
+        "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main과 이어진 이력이 없어서 갈라져 나온 지점을 찾을 수 없으면, 받아 둔 origin/main 그 자체와 비교한다",
+        "test/check-tests.test.js › 도구 실행: origin/main이라는 이름의 가지나 이름표가 따로 있어도, 받아 둔 origin/main(refs/remotes/origin/main)과 비교한다",
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다"
       ]
     }
   ],
@@ -500,7 +509,16 @@
         "test/check-tests.test.js › 시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리켜도, 시험용 저장소를 만들고 도구를 돌리는 일이 그 저장소를 건드리지 않는다",
         "test/check-tests.test.js › 도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 시험 폴더의 저장소에서 이전 기준선 파일을 읽는다",
         "test/check-tests.test.js › 도구 실행: 비교할 지점을 주지 않아도, 받아 둔 origin/main이 있으면 그것의 기준선 파일과 비교한다",
-        "test/check-tests.test.js › 도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 읽은 파일은 거기 없으면(링크를 거쳐 읽은 경우 등), 처음 넣는 변경으로 알고 통과시키지 않는다"
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 읽은 파일은 거기 없으면(링크를 거쳐 읽은 경우 등), 처음 넣는 변경으로 알고 통과시키지 않는다",
+        "test/check-tests.test.js › 시험 파일: 진짜 git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE을 물려받은 채로 돌려도, 위의 도우미 시험이 통과하고 훅을 부른 저장소는 그대로다",
+        "test/check-tests.test.js › 도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 도구가 돌리는 시험이 그 저장소에 커밋이나 설정을 남기지 않는다",
+        "test/check-tests.test.js › 도구 실행: 지금 커밋이 받아 둔 origin/main 그 자체이면, 이전 것과 비교했다고 하지 않고 커밋하지 않은 변경만 비교했다고 알린다",
+        "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main이 지금 커밋보다 앞서 있기만 하면(내가 더한 커밋은 없음), 앞선 쪽에만 있는 시험 때문에 실패하지 않는다",
+        "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main과 내 작업이 서로 갈라져 나아갔으면, 갈라져 나온 지점의 기준선 파일과 비교한다 (앞선 쪽에만 있는 시험 때문에 실패하지 않는다)",
+        "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점과 비교할 때도, 내 작업이 기준선 파일을 덧붙이기 말고 고친 것은 걸린다",
+        "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main과 이어진 이력이 없어서 갈라져 나온 지점을 찾을 수 없으면, 받아 둔 origin/main 그 자체와 비교한다",
+        "test/check-tests.test.js › 도구 실행: origin/main이라는 이름의 가지나 이름표가 따로 있어도, 받아 둔 origin/main(refs/remotes/origin/main)과 비교한다",
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",

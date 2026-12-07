@@ -970,7 +970,7 @@ test("도구 실행: 실패나 다른 문제가 있는 실행에서는 --add를 
 
 const preloadOption = (file) => ({ NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require "${file.replace(/\\/g, "/")}"`.trim() });
 
-test("도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 결과표에 문제가 없어도 그 값 그대로 끝난다", RUN, () => {
+test("도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 시험 쪽에 문제가 하나도 없어도 그 값 그대로 끝나고, 결과표에는 그 사실 하나만 문제로 적힌다", RUN, () => {
   const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
   // 시험을 돌리는 프로그램(node --test) 자신만 5로 끝나게 한다. 시험은 모두 통과한다.
   const preload = path.join(dir, "exit5.cjs");
@@ -982,6 +982,8 @@ test("도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 결
   assert.ok(r.out.includes("기준선 3개 모두 있음 · 통과 2 · 실패 0 · 건너뜀 1 · 사유 없는 건너뜀 0"), r.out);
   assert.equal(r.out.includes("문제 없음"), false, r.out);
   assert.ok(r.out.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 5)"), r.out);
+  // 결과표에 적힌 문제는 그것 하나뿐이다 (이 시험의 전제 — 시험 쪽에서는 문제가 하나도 나오지 않았다 — 를 확인한다)
+  assert.ok(r.out.includes("✖ 문제 1건"), r.out);
   // 그런 실행에서는 새 시험도 등록하지 않는다
   fs.appendFileSync(path.join(dir, "test", "a.test.js"), 'test("새로 쓴 시험", () => {});\n');
   const before = readBaseline(dir);
@@ -1124,12 +1126,15 @@ const commitAll = (git, message) => {
   git("add", "-A");
   git("commit", "-q", "-m", message);
 };
+// 그 폴더의 저장소에서 git으로 읽은 글을 돌려준다. gitRepo와 같이, 바깥에서 물려받은 GIT_DIR 같은 변수는 빼고 실행한다
+// (이 시험이 git 훅 안에서 돌 때도 훅을 부른 저장소가 아니라 그 폴더의 저장소를 읽게)
+const readGit = (dir, ...args) => spawnSync(gitExe, args, { cwd: dir, encoding: "utf8", env: withoutGitLocation(process.env), windowsHide: true, timeout: 60_000 }).stdout.trim();
 
 test("시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리켜도, 시험용 저장소를 만들고 도구를 돌리는 일이 그 저장소를 건드리지 않는다", needsGit, () => {
   // '다른 저장소': 커밋이 하나 있는 저장소. git 훅 안에서는 git이 이런 변수로 '지금 커밋하던 저장소'를 가리켜 둔다.
   const other = project({ "real.txt": "실제 작업\n" });
   commitAll(gitRepo(other), "실제 저장소의 커밋");
-  const inOther = (...args) => spawnSync(gitExe, args, { cwd: other, encoding: "utf8", windowsHide: true, timeout: 60_000 }).stdout.trim();
+  const inOther = (...args) => readGit(other, ...args);
   const state = () => ({ log: inOther("log", "--format=%s"), status: inOther("status", "--porcelain") });
   assert.deepEqual(state(), { log: "실제 저장소의 커밋", status: "" });
 
@@ -1162,6 +1167,30 @@ test("시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 �
   assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
 });
 
+test("시험 파일: 진짜 git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE을 물려받은 채로 돌려도, 위의 도우미 시험이 통과하고 훅을 부른 저장소는 그대로다", needsGit, () => {
+  // '훅을 부른 저장소': 커밋이 하나 있는 저장소. 이 시험 파일을 돌리는 프로그램에 GIT_DIR · GIT_INDEX_FILE로 이 저장소를 가리켜 준다
+  // (위의 도우미 시험은 그 변수를 시험 안에서만 잠깐 넣는다 — 진짜 훅 안에서는 시험이 시작되기 전부터 들어 있다).
+  const hook = project({ "real.txt": "훅을 부른 저장소\n" });
+  commitAll(gitRepo(hook), "훅을 부른 저장소의 커밋");
+  const state = () => ({ log: readGit(hook, "log", "--format=%s"), status: readGit(hook, "status", "--porcelain") });
+  assert.deepEqual(state(), { log: "훅을 부른 저장소의 커밋", status: "" });
+  const hookGit = path.join(hook, ".git").split(path.sep).join("/");
+  const env = { ...process.env, GIT_DIR: hookGit, GIT_INDEX_FILE: `${hookGit}/index` };
+  delete env.NODE_TEST_CONTEXT; // 안쪽 node --test가 '시험 파일 하나'처럼 굴지 않게
+  // 이 파일에서 위의 도우미 시험 하나만 골라 돌린다 (이 시험의 이름은 그 무늬에 걸리지 않는다 — 걸리면 끝없이 자기를 부른다)
+  const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=^시험 도우미: git 훅 안처럼", fileURLToPath(import.meta.url)], {
+    encoding: "utf8",
+    env,
+    windowsHide: true,
+    timeout: 240_000,
+  });
+  const out = `${r.stdout || ""}${r.stderr || ""}`;
+  assert.equal(r.status, 0, out);
+  assert.match(out, /^# pass 1\r?$/m, out);
+  assert.match(out, /^# fail 0\r?$/m, out);
+  assert.deepEqual(state(), { log: "훅을 부른 저장소의 커밋", status: "" }, "훅을 부른 저장소에 커밋이 생기거나 그 색인이 바뀌지 않았다");
+});
+
 test("도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 시험 폴더의 저장소에서 이전 기준선 파일을 읽는다", needsGit, () => {
   const other = project({ "real.txt": "다른 저장소\n" });
   commitAll(gitRepo(other), "다른 저장소의 커밋");
@@ -1182,6 +1211,48 @@ test("도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키�
     assert.equal(r.code, 1, `${args.join(" ")}\n${r.out}`);
     assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), `${args.join(" ")}\n${r.out}`);
   }
+});
+
+test("도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 도구가 돌리는 시험이 그 저장소에 커밋이나 설정을 남기지 않는다", needsGit, () => {
+  const other = project({ "real.txt": "다른 저장소\n" });
+  commitAll(gitRepo(other), "다른 저장소의 커밋");
+  const state = () => ({
+    log: readGit(other, "log", "--format=%s"),
+    status: readGit(other, "status", "--porcelain"),
+    config: fs.readFileSync(path.join(other, ".git", "config"), "utf8"),
+  });
+  const before = state();
+  assert.equal(before.log, "다른 저장소의 커밋");
+  // 시험 묶음 안에, 보통의 시험이 하듯이 물려받은 환경 그대로 git을 실행해서 저장소를 만들고 커밋하는 시험을 둔다
+  // (봇의 시험들이 그렇게 한다 — 그 시험들을 고치지 않고, 도구가 시험을 돌릴 때 그 변수를 빼고 돌려야 한다)
+  const commits = [
+    'test("저장소를 만들어 커밋한다", () => {',
+    '  const { spawnSync } = require("node:child_process");',
+    '  const fs = require("node:fs");',
+    '  const path = require("node:path");',
+    '  const dir = path.join(__dirname, "..", "made-repo");',
+    "  fs.mkdirSync(dir);",
+    '  fs.writeFileSync(path.join(dir, "file.txt"), "made by the test\\n");',
+    "  const git = (...args) => {",
+    `    const r = spawnSync(${JSON.stringify(gitExe)}, ["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", windowsHide: true });`,
+    '    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stdout}${r.stderr}`);',
+    "  };",
+    '  git("init", "-q");',
+    '  git("config", "user.name", "inner");',
+    '  git("config", "user.email", "inner@example.invalid");',
+    '  git("add", "-A");',
+    '  git("commit", "-q", "-m", "made by the test");',
+    "});",
+    "",
+  ].join("\n");
+  const dir = project({ "test/a.test.js": FIXTURE + commits, "test/baseline.json": fixtureBaseline(["저장소를 만들어 커밋한다"]) });
+  const otherGit = path.join(other, ".git").split(path.sep).join("/");
+  const r = cli(dir, [], { GIT_DIR: otherGit, GIT_INDEX_FILE: `${otherGit}/index` });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(state(), before, "다른 저장소에 커밋이 생기거나, 그 색인이나 설정이 바뀌지 않았다");
+  // 시험이 만든 저장소와 커밋은 시험 폴더 안에 따로 생겼다
+  assert.ok(fs.existsSync(path.join(dir, "made-repo", ".git")), r.out);
+  assert.equal(readGit(path.join(dir, "made-repo"), "log", "--format=%s"), "made by the test");
 });
 
 test("도구 실행: --base로 준 지점의 기준선 파일과 비교해, 덧붙이기 말고 고쳤으면 1로 끝난다", needsGit, () => {
@@ -1236,6 +1307,128 @@ test("도구 실행: 비교할 지점을 주지 않아도, 받아 둔 origin/mai
   assert.equal(cli(dir).code, 1, "주지 않으면 다시 origin/main과 비교한다");
 });
 
+// 시험 '둘'을 지우고 기준선 파일의 고정 목록에서도 뺀다 (덧붙이기 말고 고친 것 — 이전 것과 비교해야만 드러난다)
+function dropTestTwo(dir) {
+  fs.writeFileSync(path.join(dir, "test", "a.test.js"), FIXTURE.replace('test("둘", () => {});\n', ""));
+  const b = fixtureBaseline();
+  b.tests = b.tests.filter((id) => id !== "test/a.test.js › 둘");
+  fs.writeFileSync(path.join(dir, "test", "baseline.json"), JSON.stringify(b, null, 2) + "\n");
+}
+
+test("도구 실행: 지금 커밋이 받아 둔 origin/main 그 자체이면, 이전 것과 비교했다고 하지 않고 커밋하지 않은 변경만 비교했다고 알린다", needsGit, () => {
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const git = gitRepo(dir);
+  commitAll(git, "기준");
+  // 기준선 파일을 덧붙이기 말고 고친 커밋이 main에 그대로 들어간 뒤의 모습: 그 커밋이 곧 받아 둔 origin/main이다
+  dropTestTwo(dir);
+  commitAll(git, "기준선을 고친 커밋");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const r = cli(dir);
+  // 커밋된 것끼리는 자기 자신과 비교하는 셈이라 걸릴 것이 없다. 그렇다면 '이전 것과 비교했다'고 말해서는 안 된다
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out.includes("이전 것으로 삼았습니다"), false, r.out);
+  assert.ok(r.out.includes("커밋하지 않은 변경만"), r.out);
+  // 알림이 일러 주는 대로 그 앞 커밋과 비교시키면 걸린다
+  const asked = cli(dir, ["--base", "HEAD~1"]);
+  assert.equal(asked.code, 1, asked.out);
+  assert.ok(asked.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), asked.out);
+  // 커밋하지 않은 변경은 실제로 비교한다: 고정인 값을 고쳐 두면 걸린다
+  const b = JSON.parse(readBaseline(dir));
+  b.base = "다른 값";
+  fs.writeFileSync(path.join(dir, "test", "baseline.json"), JSON.stringify(b, null, 2) + "\n");
+  const edited = cli(dir);
+  assert.equal(edited.code, 1, edited.out);
+  assert.ok(edited.out.includes("기준 지점(base)이나 그날 기록한 숫자(recorded)가 바뀌었습니다"), edited.out);
+});
+
+// 내 작업이 갈라져 나온 뒤에 main이 더 나아간 모습을 만든다:
+//   C1(기준) ── C2(main: 새 시험 '셋'을 등록)  ← 받아 둔 origin/main
+//     └ work 가지 (C1에서 갈라짐. 돌려줄 때는 여기에 서 있다)
+function aheadMain() {
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const git = gitRepo(dir);
+  commitAll(git, "기준");
+  git("branch", "work");
+  fs.appendFileSync(path.join(dir, "test", "a.test.js"), 'test("셋", () => {});\n');
+  const added = cli(dir, ["--add", "0-2"]);
+  assert.equal(added.code, 0, added.out);
+  commitAll(git, "main: 새 시험을 등록");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "-q", "work");
+  return { dir, git };
+}
+
+test("도구 실행: 받아 둔 origin/main이 지금 커밋보다 앞서 있기만 하면(내가 더한 커밋은 없음), 앞선 쪽에만 있는 시험 때문에 실패하지 않는다", needsGit, () => {
+  const { dir } = aheadMain();
+  const r = cli(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out.includes("빠졌습니다"), false, r.out);
+  assert.ok(r.out.includes("커밋하지 않은 변경만"), r.out);
+  // 새 시험을 등록하는 실행도 실패로 끝나지 않는다
+  fs.appendFileSync(path.join(dir, "test", "a.test.js"), 'test("넷", () => {});\n');
+  const add = cli(dir, ["--add", "0-3"]);
+  assert.equal(add.code, 0, add.out);
+  assert.deepEqual(JSON.parse(readBaseline(dir)).added, [{ task: "0-3", tests: ["test/a.test.js › 넷"] }]);
+});
+
+test("도구 실행: 받아 둔 origin/main과 내 작업이 서로 갈라져 나아갔으면, 갈라져 나온 지점의 기준선 파일과 비교한다 (앞선 쪽에만 있는 시험 때문에 실패하지 않는다)", needsGit, () => {
+  const { dir, git } = aheadMain();
+  // 내 작업: 새 시험 '넷'을 쓰고 등록해서 커밋한다
+  fs.appendFileSync(path.join(dir, "test", "a.test.js"), 'test("넷", () => {});\n');
+  const add = cli(dir, ["--add", "0-3"]);
+  assert.equal(add.code, 0, add.out);
+  commitAll(git, "내 작업: 새 시험을 등록");
+  const r = cli(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out.includes("빠졌습니다"), false, r.out);
+  assert.ok(r.out.includes("갈라져 나온 지점"), r.out);
+});
+
+test("도구 실행: 갈라져 나온 지점과 비교할 때도, 내 작업이 기준선 파일을 덧붙이기 말고 고친 것은 걸린다", needsGit, () => {
+  const { dir, git } = aheadMain();
+  dropTestTwo(dir);
+  commitAll(git, "내 작업: 기준선을 고친 커밋");
+  const r = cli(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+  assert.equal(r.out.includes("빠졌습니다"), false, `앞선 쪽에만 있는 시험은 문제로 세지 않는다\n${r.out}`);
+});
+
+test("도구 실행: 받아 둔 origin/main과 이어진 이력이 없어서 갈라져 나온 지점을 찾을 수 없으면, 받아 둔 origin/main 그 자체와 비교한다", needsGit, () => {
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const git = gitRepo(dir);
+  commitAll(git, "기준");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  // 앞의 커밋과 이어지지 않는 새 가지를 만들고, 거기서 기준선 파일을 덧붙이기 말고 고쳐 커밋한다
+  git("checkout", "-q", "--orphan", "alone");
+  dropTestTwo(dir);
+  commitAll(git, "이어지지 않는 커밋");
+  const r = cli(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+  assert.ok(r.out.includes("받아 둔 origin/main의 기준선 파일을 이전 것으로 삼았습니다"), r.out);
+});
+
+test("도구 실행: origin/main이라는 이름의 가지나 이름표가 따로 있어도, 받아 둔 origin/main(refs/remotes/origin/main)과 비교한다", needsGit, () => {
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const git = gitRepo(dir);
+  commitAll(git, "기준");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  dropTestTwo(dir);
+  commitAll(git, "기준선을 고친 커밋");
+  const before = cli(dir);
+  assert.equal(before.code, 1, before.out);
+  assert.ok(before.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), before.out);
+  // 같은 이름의 가지와 이름표를 지금 커밋에 만든다. 이름만 주면 git은 받아 둔 것보다 이름표 · 가지를 먼저 고른다
+  // — 그러면 '지금 커밋 그 자체'와 비교하게 되어, 커밋된 고침이 드러나지 않는다.
+  git("branch", "origin/main");
+  git("tag", "origin/main");
+  const r = cli(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+  assert.ok(r.out.includes("받아 둔 origin/main의 기준선 파일을 이전 것으로 삼았습니다"), r.out);
+});
+
 test("도구 실행: 비교할 지점에 기준선 파일이 아직 없으면(처음 넣는 변경) 그렇다고 알리고 통과한다", needsGit, () => {
   const dir = project({ "test/a.test.js": FIXTURE });
   commitAll(gitRepo(dir), "기준선 파일을 넣기 전");
@@ -1262,6 +1455,27 @@ test("도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 �
     assert.ok(r.out.includes("지금 읽은 기준선 파일(store/baseline.json)은 그 지점에 없습니다"), `${asked}\n${r.out}`);
     assert.equal(r.out.includes("처음 넣는 변경"), false, `${asked}\n${r.out}`);
   }
+});
+
+test("도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다", needsGit, () => {
+  // 기준 커밋에 기준선 파일이 두 벌 있다: 늘 있는 자리의 것(test/baseline.json — 시험 3개)과, 시험 '둘'을 뺀 것(store/baseline.json)
+  const loose = fixtureBaseline();
+  loose.tests = loose.tests.filter((id) => id !== "test/a.test.js › 둘");
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline(), "store/baseline.json": loose });
+  commitAll(gitRepo(dir), "기준");
+  // 시험 '둘'을 지운다. store 쪽 파일로 읽으면 '사라진 시험'이 없고, 그 파일은 비교할 지점의 자기 자신과 똑같다
+  // — 자기 자신하고만 비교하면, 늘 있는 자리의 기준선 파일(시험 3개)은 한 번도 보지 않은 채 통과한다.
+  fs.writeFileSync(path.join(dir, "test", "a.test.js"), FIXTURE.replace('test("둘", () => {});\n', ""));
+  fs.symlinkSync(path.join(dir, "store"), path.join(dir, "linked"), "junction"); // 링크를 거쳐 읽어도 같다
+  for (const asked of [path.join(dir, "store", "baseline.json"), path.join(dir, "linked", "baseline.json")]) {
+    const r = cli(dir, ["--baseline", asked, "--base", "HEAD"]);
+    assert.equal(r.code, 1, `${asked}\n${r.out}`);
+    assert.ok(r.out.includes("지금 읽은 기준선 파일은 다른 파일(store/baseline.json)입니다"), `${asked}\n${r.out}`);
+  }
+  // 늘 있는 자리의 파일로 읽으면, 지운 시험이 '사라진 시험'으로 그대로 걸린다
+  const usual = cli(dir, ["--base", "HEAD"]);
+  assert.equal(usual.code, 1, usual.out);
+  assert.equal(usual.out.includes("다른 파일"), false, usual.out);
 });
 
 test("도구 실행: 비교할 지점의 기준선 파일을 읽을 수 없으면 통과시키지 않는다", needsGit, () => {
