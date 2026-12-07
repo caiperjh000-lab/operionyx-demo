@@ -275,6 +275,7 @@ export function validateBaseline(b) {
 // 괜찮은 것: 새 시험 등록(건너뜀 목록에 함께 적는 것 포함), 새 사유, 새 운영체제의 건너뜀 목록, 더 엄격해지는 변경(목록에서 빼기, 조건 떼기).
 // 안 되는 것: 시험을 빼기, 기록을 고치기, 전부터 있던 시험을 건너뛰어도 되는 목록에 넣기, 사유가 통하는 범위를 넓히기,
 //             건너뜀 목록을 통째로 지우기(지웠다가 '새 목록'으로 다시 넣는 길을 막는다 — 비우는 것은 된다).
+// 환경 사유 목록(skips.env)은 사유별로 본다: 사유마다 통하는 환경이 달라서, 다른 사유 아래로 옮겨 적는 것도 범위를 넓히는 일이다.
 export function checkAppendOnly(prev, next) {
   const out = [];
   const before = dict(prev);
@@ -293,9 +294,18 @@ export function checkAppendOnly(prev, next) {
       out.push(`기준선 파일: 건너뜀 목록(skips.${groupName})이 없어졌습니다. 목록은 비울 수는 있어도 지울 수는 없습니다.`);
       continue;
     }
+    if (groupName === "env") continue; // 환경 사유 목록은 아래에서 사유별로 본다
     const had = new Set(idsOf(was));
     const widened = idsOf(now).filter((id) => known.has(id) && !had.has(id));
     if (widened.length) out.push(`기준선 파일: 전부터 있던 시험 ${widened.length}개가 건너뛰어도 되는 목록(skips.${groupName})에 새로 들어갔습니다 (예: ${widened[0]}).`);
+  }
+  // 환경 사유: 전부터 있던 시험은, 전에도 '그 사유' 아래에 있었을 때만 그 사유 아래에 둘 수 있다.
+  // (운영체제 목록은 그 안의 어느 사유든 그 운영체제에서 늘 통하므로, 사유를 옮겨 적어도 범위가 넓어지지 않는다)
+  const envWas = dict(own(dict(before.skips), "env"));
+  for (const [reason, ids] of Object.entries(dict(own(afterSkips, "env")))) {
+    const had = new Set(texts(own(envWas, reason)));
+    const moved = texts(ids).filter((id) => known.has(id) && !had.has(id));
+    if (moved.length) out.push(`기준선 파일: 전부터 있던 시험 ${moved.length}개가 환경 사유 "${reason}" 아래에 새로 적혔습니다 (예: ${moved[0]}). 환경 사유는 사유마다 통하는 환경이 달라서, 전에도 그 사유 아래에 있던 시험만 둘 수 있습니다.`);
   }
   const afterReasons = dict(after.reasons);
   for (const [reason, was] of Object.entries(dict(before.reasons))) {
@@ -304,6 +314,11 @@ export function checkAppendOnly(prev, next) {
     const more = texts(now.on).filter((os) => !texts(dict(was).on).includes(os));
     const whenChanged = now.when !== undefined && now.when !== dict(was).when;
     if (more.length || whenChanged) out.push(`기준선 파일: 사유 "${reason}"가 통하는 범위가 넓어졌습니다.`);
+    // 환경 조건이 있는 사유에서 운영체제를 빼면, 그 운영체제에서는 이 사유가 환경 사유로 통하게 된다 (skips.env에 적힌 시험을 건너뛸 수 있게 된다)
+    const fewer = texts(dict(was).on).filter((os) => !texts(now.on).includes(os));
+    if (fewer.length && now.when !== undefined) {
+      out.push(`기준선 파일: 환경 조건이 있는 사유 "${reason}"에서 운영체제(${fewer.join(", ")})를 뺐습니다. 그 운영체제에서는 이 사유가 환경 사유로 통하게 되어, 건너뛸 수 있는 범위가 넓어집니다.`);
+    }
   }
   return out;
 }
@@ -348,8 +363,37 @@ export function findOnPath(name, pathValue, { platform = process.platform, isFil
   return null;
 }
 
+// git 훅 안에서는 git이 GIT_DIR · GIT_INDEX_FILE 같은 환경변수로 '지금 일하던 저장소'를 가리켜 둔다.
+// 그것을 물려받은 채 다른 폴더에서 git을 실행하면, 그 폴더의 저장소가 아니라 그 저장소를 읽고 쓰게 된다.
+// 아래는 git이 '저장소마다 다른 값'으로 치는 변수(git rev-parse --local-env-vars) 가운데, 저장소의 위치나
+// 그 저장소에만 맞는 상태를 가리키는 것들이다 (명령줄 설정을 전하는 GIT_CONFIG_PARAMETERS · GIT_CONFIG_COUNT는 남긴다).
+const GIT_LOCATION_VARS = new Set([
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_PREFIX",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_SHALLOW_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_CONFIG",
+]);
+// 환경변수 묶음에서 위 변수들을 뺀 새 묶음을 돌려준다 (받은 것은 고치지 않는다). 윈도우는 변수 이름의 대소문자를 가리지 않는다.
+export function withoutGitLocation(env, platform = process.platform) {
+  const out = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (!GIT_LOCATION_VARS.has(platform === "win32" ? name.toUpperCase() : name)) out[name] = value;
+  }
+  return out;
+}
+
 // ── 결과표 ────────────────────────────────────────────
-function summarize({ result, baseline, problems, baseProblems = [], platform }) {
+// baseProblems: 기준선 파일을 이전 것과 비교해서 나온 문제. runProblems: 시험 프로그램이 실패로 끝났다는 것 (둘 다 글자 목록)
+function summarize({ result, baseline, problems, baseProblems = [], runProblems = [], platform }) {
   const byId = new Map(result.tests.map((t) => [t.id, t]));
   const tally = (ids) => {
     const found = ids.map((id) => byId.get(id)).filter(Boolean);
@@ -391,6 +435,7 @@ function summarize({ result, baseline, problems, baseProblems = [], platform }) 
     ...problems.unexpectedRun.map((id) => `건너뛴다고 기록된 시험이 실제로는 돎: ${id}`),
     ...problems.unregistered.map((id) => `등록되지 않은 새 시험: ${id}`),
     ...problems.countMismatch,
+    ...runProblems,
     ...baseProblems,
   ];
   const hints = [];

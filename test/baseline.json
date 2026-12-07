@@ -316,7 +316,17 @@
         "test/check-tests.test.js › 도구 실행: 비교할 지점의 기준선 파일을 읽을 수 없으면 통과시키지 않는다",
         "test/check-tests.test.js › 도구 실행: 비교할 지점의 이름이 이상하거나 기준선 파일이 폴더 밖에 있으면, 비교하지 못한 채 통과시키지 않는다",
         "test/check-tests.test.js › 도구 실행: 시험하는 폴더 안에 있는 'git'이라는 이름의 프로그램을 실행하지 않는다",
-        "test/check-tests.test.js › 도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘도, 처음 넣는 변경으로 잘못 알고 통과시키지 않는다"
+        "test/check-tests.test.js › 도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘도, 처음 넣는 변경으로 잘못 알고 통과시키지 않는다",
+        "test/check-tests.test.js › 기준선 파일: 전부터 있던 시험을 다른 환경 사유 아래에 옮겨 적으면 걸린다 (사유마다 통하는 환경이 다르다)",
+        "test/check-tests.test.js › 기준선 파일: 환경 조건이 있는 사유에서 운영체제를 빼면 걸린다 (그 운영체제에서 환경 사유로 통하게 된다)",
+        "test/check-tests.test.js › git 실행 환경: 저장소의 위치를 가리키는 GIT_* 변수는 빼고 넘긴다 (git 훅 안에서 돌려도 다른 저장소를 읽고 쓰지 않게)",
+        "test/check-tests.test.js › 기준선 파일: 이 저장소의 기준선에서도, 다른 환경 사유 아래 있던 시험을 '가짜 Claude…' 사유 아래에 적으면 걸린다",
+        "test/check-tests.test.js › 도구 실행: 기준선 파일을 이전 것과 비교하지 않았으면, 결과표에 그렇다고 알린다",
+        "test/check-tests.test.js › 도구 실행: 시험 묶음의 뒷정리가 실패해서 시험 프로그램이 실패로 끝나면, 결과표도 '문제 없음'이라고 하지 않는다",
+        "test/check-tests.test.js › 시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리켜도, 시험용 저장소를 만들고 도구를 돌리는 일이 그 저장소를 건드리지 않는다",
+        "test/check-tests.test.js › 도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 시험 폴더의 저장소에서 이전 기준선 파일을 읽는다",
+        "test/check-tests.test.js › 도구 실행: 비교할 지점을 주지 않아도, 받아 둔 origin/main이 있으면 그것의 기준선 파일과 비교한다",
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 읽은 파일은 거기 없으면(링크를 거쳐 읽은 경우 등), 처음 넣는 변경으로 알고 통과시키지 않는다"
       ]
     }
   ],
@@ -486,7 +496,11 @@
         "test/check-tests.test.js › 도구 실행: 비교할 지점의 기준선 파일을 읽을 수 없으면 통과시키지 않는다",
         "test/check-tests.test.js › 도구 실행: 비교할 지점의 이름이 이상하거나 기준선 파일이 폴더 밖에 있으면, 비교하지 못한 채 통과시키지 않는다",
         "test/check-tests.test.js › 도구 실행: 시험하는 폴더 안에 있는 'git'이라는 이름의 프로그램을 실행하지 않는다",
-        "test/check-tests.test.js › 도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘도, 처음 넣는 변경으로 잘못 알고 통과시키지 않는다"
+        "test/check-tests.test.js › 도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘도, 처음 넣는 변경으로 잘못 알고 통과시키지 않는다",
+        "test/check-tests.test.js › 시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리켜도, 시험용 저장소를 만들고 도구를 돌리는 일이 그 저장소를 건드리지 않는다",
+        "test/check-tests.test.js › 도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 시험 폴더의 저장소에서 이전 기준선 파일을 읽는다",
+        "test/check-tests.test.js › 도구 실행: 비교할 지점을 주지 않아도, 받아 둔 origin/main이 있으면 그것의 기준선 파일과 비교한다",
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 읽은 파일은 거기 없으면(링크를 거쳐 읽은 경우 등), 처음 넣는 변경으로 알고 통과시키지 않는다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",

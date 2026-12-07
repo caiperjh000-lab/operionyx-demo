@@ -2,16 +2,17 @@
 //  - 통과·실패·건너뜀을 세고, 건너뛴 시험을 사유별로 전부 보여 준다.
 //  - 기준선(test/baseline.json)에 적힌 시험이 사라졌거나, 사유 없이 건너뛰었거나, 돌던 시험이 건너뜀으로 바뀌었으면 1로 끝난다.
 //  - 시험이 실패하면 node --test가 끝난 값 그대로 끝난다 (npm test보다 느슨해지지 않는다).
-// 이 도구가 실행하는 것은 node --test와, --base를 줬을 때 기준선 파일을 읽는 git 명령뿐이다 (셸을 거치지 않고, 인자는 고정).
+// 이 도구가 실행하는 것은 node --test와, 이전 기준선 파일을 읽는 git 명령뿐이다 (셸을 거치지 않고, 인자는 고정).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { addNew, checkAppendOnly, classify, compare, countProblems, findOnPath, formatMarkdown, formatReport, relativeInside, validateBaseline } from "./check-tests-lib.mjs";
+import { addNew, checkAppendOnly, classify, compare, countProblems, findOnPath, formatMarkdown, formatReport, relativeInside, validateBaseline, withoutGitLocation } from "./check-tests-lib.mjs";
 
 const USAGE = `쓰는 법: node tools/check-tests.mjs [옵션]
   --add <작업 이름>    등록되지 않은 새 시험을 기준선 파일의 added에 덧붙인다 (예: --add 0-2)
   --base <git 지점>    그 지점의 기준선 파일과 비교해, 덧붙이기 말고 고친 곳이 있으면 실패한다 (환경변수 CHECK_TESTS_BASE로도 줄 수 있다)
+                       주지 않으면 받아 둔 origin/main과 비교한다. 그것도 없으면 비교하지 않고, 그렇다고 알린다
   --root <폴더>        시험을 돌릴 폴더 (기본: 지금 폴더)
   --baseline <파일>    기준선 파일 (기본: <폴더>/test/baseline.json)
   --allow-env          설정 파일(.env)이 있는 폴더에서도 돌린다 (실제 봇 폴더에서는 쓰지 마세요)`;
@@ -44,26 +45,53 @@ const isFile = (file) => {
     return false;
   }
 };
+const USUAL_BASELINE = "test/baseline.json"; // 기준선 파일이 늘 있는 자리 (시험 폴더에서 본 경로)
 const BOM = String.fromCharCode(0xfeff); // 메모장 같은 편집기가 파일 맨 앞에 붙이는 보이지 않는 표시
 const parseJson = (text) => JSON.parse(text.startsWith(BOM) ? text.slice(1) : text);
 
-// --base로 받은 지점의 기준선 파일과 지금 것을 비교한다. 돌려주는 것: 문제 목록과 참고 사항
+// 시험 폴더에서 git을 실행하는 함수를 돌려준다 (읽는 명령에만 쓴다).
 // gitExe: PATH에서 찾은 git의 전체 경로 (이름만으로 실행하지 않는다 — 시험하는 폴더 안의 git.exe가 실행될 수 있어서)
+// 물려받은 GIT_DIR 같은 변수는 빼고 실행한다: 이 도구가 git 훅 안에서 돌 때, 훅을 부른 저장소가 아니라 시험 폴더의 저장소를 읽게.
+const gitIn = (root, gitExe) => (args) => {
+  const r = spawnSync(gitExe, args, { cwd: root, encoding: "utf8", env: withoutGitLocation(process.env), windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+  return { ok: r.status === 0, out: r.stdout || "" };
+};
+
+// 비교할 지점을 주지 않았을 때의 기본값: 받아 둔 origin/main (있을 때만. 없으면 빈 글자).
+// git으로 받은 폴더(.git이 있는 폴더)에서만 찾는다 — 그렇지 않은 폴더에서 찾으면 바깥 폴더의 저장소를 보게 될 수 있다.
+const DEFAULT_BASE = "origin/main";
+function defaultBase(root, gitExe, gitCheckout) {
+  if (!gitExe || !gitCheckout) return "";
+  return gitIn(root, gitExe)(["rev-parse", "--verify", "--quiet", `${DEFAULT_BASE}^{commit}`]).ok ? DEFAULT_BASE : "";
+}
+
+// 비교할 지점(ref)의 기준선 파일과 지금 것을 비교한다. 돌려주는 것: 문제 목록과 참고 사항
 function compareWithBase(root, ref, baselineFile, baseline, gitExe) {
   const stop = (text) => ({ problems: [`기준선 파일: ${text}`], notes: [] });
   if (!/^[A-Za-z0-9][\w./~^-]*$/.test(ref)) return stop("비교할 지점의 이름이 올바르지 않습니다.");
   const rel = relativeInside(root, baselineFile);
   if (!rel) return stop("시험 폴더 밖에 있는 기준선 파일은 이전 것과 비교할 수 없습니다.");
   if (!gitExe) return stop("git을 찾지 못해서 이전 것과 비교하지 못했습니다.");
-  const git = (args) => {
-    const r = spawnSync(gitExe, args, { cwd: root, encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
-    return { ok: r.status === 0, out: r.stdout || "" };
-  };
+  const git = gitIn(root, gitExe);
   if (!git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).ok) return stop(`비교할 지점(${ref})을 찾지 못했습니다. 덧붙이기만 했는지 확인하지 못했습니다.`);
   // 그 지점에 기준선 파일이 있었는지: 목록을 받아서 본다. (읽기에 실패한 것을 '없었다'로 읽으면 확인을 건너뛰게 된다)
   const tree = git(["ls-tree", "-z", "--name-only", ref, "--", rel]);
   if (!tree.ok) return stop(`비교할 지점(${ref})에 기준선 파일이 있었는지 확인하지 못했습니다.`);
-  if (!tree.out) return { problems: [], notes: [`비교할 지점(${ref})에는 기준선 파일이 아직 없습니다 (처음 넣는 변경).`] };
+  if (!tree.out) {
+    // 그 지점에 이 파일이 없다. 기준선 파일을 처음 넣는 변경이면 그럴 수 있다 — 그 지점에 기준선 파일이 아예 없을 때만.
+    // 그 지점의 늘 있는 자리(test/baseline.json)에는 기준선 파일이 있는데 지금 읽은 파일만 없다면, 다른 파일을 읽은 것이다
+    // (링크를 거쳐 읽으면 실제 경로가 달라진다). 그것을 '처음 넣는 변경'으로 알면 비교를 건너뛰게 된다.
+    if (rel !== USUAL_BASELINE) {
+      const usual = git(["ls-tree", "-z", "--name-only", ref, "--", USUAL_BASELINE]);
+      if (!usual.ok) return stop(`비교할 지점(${ref})에 기준선 파일이 있었는지 확인하지 못했습니다.`);
+      if (usual.out) {
+        return stop(
+          `비교할 지점(${ref})에는 기준선 파일(${USUAL_BASELINE})이 있는데, 지금 읽은 기준선 파일(${rel})은 그 지점에 없습니다. 링크를 거쳐 읽었거나 다른 파일을 가리킨 경우라서, 이전 것과 비교하지 못했습니다.`,
+        );
+      }
+    }
+    return { problems: [], notes: [`비교할 지점(${ref})에는 기준선 파일이 아직 없습니다 (처음 넣는 변경).`] };
+  }
   const shown = git(["show", `${ref}:./${rel}`]);
   let prev;
   try {
@@ -104,7 +132,7 @@ function main(argv) {
     );
     return 2;
   }
-  let baselineFile = o.baseline ? path.resolve(o.baseline) : path.join(root, "test", "baseline.json");
+  let baselineFile = o.baseline ? path.resolve(o.baseline) : path.join(root, USUAL_BASELINE);
   let baseline;
   try {
     // 실제 경로로 바꿔 둔다 (대소문자 · 링크 · 윈도우의 짧은 이름을 풀어서) — 이전 것과 비교할 때 같은 파일을 가리키도록
@@ -178,15 +206,27 @@ function main(argv) {
       notes.push(`새 시험 ${fresh.size}개를 기준선 파일에 등록했습니다 (작업 이름: ${o.add}).`);
     }
   }
+  // ── 기준선 파일을 이전 것과 비교 ──
+  // 비교할 지점: --base(또는 CHECK_TESTS_BASE)로 준 것 → 없으면 받아 둔 origin/main → 그것도 없으면 비교하지 못한다 (그렇다고 알린다)
   let baseProblems = [];
-  if (o.base) {
-    const cmp = compareWithBase(root, o.base, baselineFile, baseline, gitExe);
+  const base = o.base || defaultBase(root, gitExe, where.gitCheckout);
+  if (base) {
+    if (!o.base) notes.push(`비교할 지점을 주지 않아서, 받아 둔 ${base}의 기준선 파일을 이전 것으로 삼았습니다.`);
+    const cmp = compareWithBase(root, base, baselineFile, baseline, gitExe);
     baseProblems = cmp.problems;
     notes.push(...cmp.notes);
+  } else {
+    notes.push("기준선 파일을 이전 것과 비교하지 않았습니다 (비교할 지점이 없음). 기준선 파일을 고친 것은 이 실행에서 드러나지 않습니다. 비교하려면: --base <git 지점>");
   }
   if (problems.envSkipped.length) notes.push(`이 환경이라서 건너뛴 시험이 ${problems.envSkipped.length}개 있습니다 (아래 사유별 목록에 표시).`);
 
-  const view = { result, baseline, problems, baseProblems, platform, node: process.version, notes };
+  // 시험 프로그램이 0이 아닌 값으로 끝났으면 결과표에도 문제로 적는다. 위 판정에 잡히지 않는 실패가 있기 때문이다
+  // (예: 시험은 모두 통과했는데 묶음의 뒷정리가 실패 — 묶음은 시험으로 세지 않는다). 그때 결과표만 '문제 없음'이라고 나오면 안 된다.
+  const runProblems =
+    run.status === 0
+      ? []
+      : [`시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 ${run.status ?? "없음"}). 위에 실패한 시험이 적혀 있지 않다면 시험 묶음(describe)의 준비·뒷정리에서 난 오류입니다 — 위쪽 출력의 ✖ 표시를 확인하세요.`];
+  const view = { result, baseline, problems, baseProblems, runProblems, platform, node: process.version, notes };
   console.log(`\n${formatReport(view)}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     try {

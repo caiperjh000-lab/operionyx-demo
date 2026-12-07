@@ -3,12 +3,13 @@
 // 기준선 파일(test/baseline.json)을 덧붙이기 말고 고치면 잡아내는지 확인한다.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { addNew, checkAppendOnly, classify, compare, countProblems, findOnPath, formatReport, validateBaseline } from "../tools/check-tests-lib.mjs";
+import { addNew, checkAppendOnly, classify, compare, countProblems, findOnPath, formatReport, validateBaseline, withoutGitLocation } from "../tools/check-tests-lib.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = path.join(repo, "tools", "check-tests.mjs");
@@ -408,6 +409,86 @@ test("기준선 파일: 시험을 빼거나, 기록한 숫자를 고치거나, �
   assert.equal(bad((b) => (b.reasons["git이 없음"].when = "not-ci")).length, 1, "환경 조건을 다른 것으로 바꿈");
 });
 
+// 환경 사유(skips.env)는 사유마다 통하는 환경이 다르다. 예: '가짜 Claude를 만들 수 없음'은 자동 확인의 윈도우 · Node 20에서도 통한다.
+// 그래서 전부터 있던 시험을 '다른 환경 사유' 아래에 적는 것도, 건너뛰어도 되는 범위를 넓히는 변경이다.
+test("기준선 파일: 전부터 있던 시험을 다른 환경 사유 아래에 옮겨 적으면 걸린다 (사유마다 통하는 환경이 다르다)", () => {
+  const FAKE = "가짜 Claude를 만들 수 없음";
+  const prev = BASE();
+  prev.reasons[FAKE] = { on: [], when: "windows-node-below-25.5", why: "가짜 Claude를 실행 파일로 묶을 수 없는 환경" };
+  prev.skips.env[FAKE] = [A + "하나"];
+  assert.deepEqual(validateBaseline(prev), []);
+  const change = (edit) => {
+    const next = structuredClone(prev);
+    edit(next);
+    assert.deepEqual(validateBaseline(next), [], "모양은 멀쩡한 변경이다 (모양 확인으로는 잡히지 않는다)");
+    return checkAppendOnly(prev, next);
+  };
+  // 'git이 없음' 아래에 있던 시험 '둘'을 '가짜 Claude…' 아래에 적는다
+  assert.equal(change((b) => b.skips.env[FAKE].push(A + "둘")).length, 1, "다른 환경 사유 아래에 베껴 적음");
+  const moved = change((b) => {
+    b.skips.env[FAKE].push(A + "둘");
+    b.skips.env["git이 없음"] = [];
+  });
+  assert.equal(moved.length, 1, "다른 환경 사유 아래로 옮겨 적음");
+  assert.ok(moved[0].includes(FAKE) && moved[0].includes(A + "둘"), moved[0]);
+  // 새로 만든 환경 사유 아래에 적어도 마찬가지다
+  const fresh = change((b) => {
+    b.reasons["지금은 건너뜀"] = { on: [], when: "not-ci", why: "새로 더한 사유 (자동 확인이 아닌 곳이면 어디서나 통한다)" };
+    b.skips.env["지금은 건너뜀"] = [A + "둘"];
+  });
+  assert.equal(fresh.length, 1, "새 환경 사유 아래로 옮겨 적음");
+  // 환경 사유 목록이 없던 기준선에 목록을 새로 만들면서 전부터 있던 시험을 넣는 것도 같다
+  const noEnv = BASE();
+  delete noEnv.skips.env;
+  const firstEnv = structuredClone(noEnv);
+  firstEnv.skips.env = { "git이 없음": [A + "하나"] };
+  assert.equal(checkAppendOnly(noEnv, firstEnv).length, 1, "환경 사유 목록을 새로 만들면서 전부터 있던 시험을 넣음");
+  // 괜찮은 것: 그대로 두기, 목록에서 빼기, 이번에 등록하는 새 시험을 적기
+  assert.deepEqual(
+    change(() => {}),
+    [],
+  );
+  assert.deepEqual(
+    change((b) => {
+      b.added.push({ task: "0-2", tests: ["test/c.test.js › 또 새 시험"] });
+      b.skips.env[FAKE].push("test/c.test.js › 또 새 시험");
+      b.skips.env["git이 없음"] = [];
+    }),
+    [],
+  );
+});
+
+// 사유의 on(통하는 운영체제)에서 하나를 빼는 것은 보통 더 엄격해지는 변경이다. 하지만 환경 조건(when)이 있는 사유는 다르다:
+// 뺀 운영체제에서는 그 사유가 '환경 사유'로 통하게 되어, skips.env에 적힌 시험을 그 운영체제에서 건너뛸 수 있게 된다.
+test("기준선 파일: 환경 조건이 있는 사유에서 운영체제를 빼면 걸린다 (그 운영체제에서 환경 사유로 통하게 된다)", () => {
+  const CI_ONLY = "확인용 서버의 리눅스에서만";
+  const prev = BASE();
+  prev.reasons[CI_ONLY] = { on: ["win32", "darwin"], when: "not-ci", why: "자동 확인의 리눅스에서만 도는 시험" };
+  prev.skips.win32[CI_ONLY] = [A + "하나"];
+  prev.skips.env[CI_ONLY] = [A + "하나"];
+  assert.deepEqual(validateBaseline(prev), []);
+  const next = structuredClone(prev);
+  next.reasons[CI_ONLY].on = ["win32"]; // darwin을 뺐다
+  assert.deepEqual(validateBaseline(next), []);
+  // 무엇이 달라지는가: macOS의 개인 PC에서 '하나'를 이 사유로 건너뛰면, 전에는 걸렸고 이제는 통한다
+  const run = { [A + "하나"]: ["skip", CI_ONLY], [A + "둘"]: "pass", [A + "윈도우 전용"]: "pass", [A + "리눅스 전용"]: "pass", [NEW]: "pass" };
+  assert.deepEqual(problemsOf(run, W("darwin"), prev).newlySkipped, [{ id: A + "하나", reason: CI_ONLY }], "전에는 macOS에서 걸렸다");
+  assert.equal(countProblems(problemsOf(run, W("darwin"), next)), 0, "운영체제를 빼고 나면 macOS의 개인 PC에서 통한다");
+  // 그러니 이 변경은 '덧붙이기만'이 아니다
+  const found = checkAppendOnly(prev, next);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.ok(found[0].includes(CI_ONLY) && found[0].includes("darwin"), found[0]);
+  // 환경 조건이 없는 사유에서 운영체제를 빼는 것은 더 엄격해질 뿐이다 (그 운영체제에서는 그 사유가 아예 통하지 않는다)
+  const stricter = structuredClone(prev);
+  stricter.reasons["윈도우에서만"].on = ["linux"];
+  assert.deepEqual(checkAppendOnly(prev, stricter), []);
+  // 운영체제를 빼면서 환경 조건도 함께 떼는 것도 그렇다
+  const both = structuredClone(prev);
+  both.reasons[CI_ONLY].on = ["win32"];
+  delete both.reasons[CI_ONLY].when;
+  assert.deepEqual(checkAppendOnly(prev, both), []);
+});
+
 test("새 시험 등록: added에 덧붙이고, 건너뛴 새 시험은 건너뜀 목록에도 적는다. 나머지는 그대로 둔다", () => {
   const b = BASE();
   const fresh = [
@@ -492,6 +573,30 @@ test("git 찾기: PATH에 적힌 절대 경로의 폴더에서만 찾는다 (시
   assert.equal(findOnPath("git", undefined, onLinux), null);
 });
 
+test("git 실행 환경: 저장소의 위치를 가리키는 GIT_* 변수는 빼고 넘긴다 (git 훅 안에서 돌려도 다른 저장소를 읽고 쓰지 않게)", () => {
+  const env = {
+    PATH: "/usr/bin",
+    HOME: "/home/me",
+    GIT_DIR: "/other/.git",
+    GIT_WORK_TREE: "/other",
+    GIT_INDEX_FILE: "/other/.git/index.lock",
+    GIT_OBJECT_DIRECTORY: "/other/.git/objects",
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: "/elsewhere/objects",
+    GIT_COMMON_DIR: "/other/.git",
+    GIT_PREFIX: "sub/",
+    GIT_EDITOR: "vi",
+    GIT_SSH_COMMAND: "ssh -i key",
+    GIT_CONFIG_GLOBAL: "/home/me/.gitconfig",
+    GIT_CONFIG_PARAMETERS: "'user.name=someone'",
+  };
+  const kept = { PATH: "/usr/bin", HOME: "/home/me", GIT_EDITOR: "vi", GIT_SSH_COMMAND: "ssh -i key", GIT_CONFIG_GLOBAL: "/home/me/.gitconfig", GIT_CONFIG_PARAMETERS: "'user.name=someone'" };
+  assert.deepEqual(withoutGitLocation(env, "linux"), kept, "위치를 가리키는 것만 뺀다 (편집기 · 접속 · 설정을 전하는 변수는 남긴다)");
+  assert.equal(env.GIT_DIR, "/other/.git", "받은 것은 고치지 않는다");
+  // 윈도우는 환경변수 이름의 대소문자를 가리지 않는다. 다른 곳에서는 대소문자가 다르면 다른 변수다
+  assert.deepEqual(withoutGitLocation({ Path: "C:\\x", git_dir: "C:\\other\\.git", Git_Index_File: "C:\\other\\.git\\index" }, "win32"), { Path: "C:\\x" });
+  assert.deepEqual(withoutGitLocation({ git_dir: "이름이 다른 변수" }, "linux"), { git_dir: "이름이 다른 변수" });
+});
+
 // ── 결과표 ────────────────────────────────────────────
 test("결과표: 기준선 숫자 한 줄, 건너뛴 시험을 사유별로 전부, 문제 목록을 보여 준다", () => {
   const b = BASE();
@@ -543,6 +648,10 @@ test("기준선 파일: 6576fda의 200개와 그날의 숫자(통과 176 · 실�
   assert.deepEqual(numbers, { date: "2026-12-04", platform: "win32", node: "v26.14.0", tests: 200, pass: 176, fail: 0, skip: 24 });
   assert.equal(b.tests.length, 200);
   assert.equal(new Set(b.tests).size, 200, "같은 이름이 두 번 적혀 있지 않다");
+  // 200개의 이름 목록 자체를 지문(SHA-256)으로 못 박는다: 개수는 그대로 두고 이름만 바꿔 넣어도 드러난다.
+  // 이전 기준선 파일과 비교하지 못하는 실행(받아 둔 origin/main이 없는 폴더 등)에서도 이 시험이 잡는다.
+  const fingerprint = crypto.createHash("sha256").update(JSON.stringify(b.tests)).digest("hex");
+  assert.equal(fingerprint, "a940af3bff7ba76331e443113cb9db635a29be2fa8e92838741a6598520cbe11", "기준선 시험 200개의 이름 목록이 바뀌었다 (이 목록은 고정이다)");
 
   // 그날 건너뛴 24개가 사유별로 적혀 있다 (지난 일의 기록이라 고치지 않는다)
   assert.deepEqual(Object.fromEntries(Object.entries(skipped).map(([reason, ids]) => [reason, ids.length])), {
@@ -579,6 +688,22 @@ test("기준선 파일: 6576fda의 200개와 그날의 숫자(통과 176 · 실�
   }
   // 사유마다 왜 괜찮은지가 적혀 있다
   for (const [reason, r] of Object.entries(b.reasons)) assert.ok(typeof r.why === "string" && r.why.length >= 10, `왜 괜찮은지가 없음 — ${reason}`);
+});
+
+test("기준선 파일: 이 저장소의 기준선에서도, 다른 환경 사유 아래 있던 시험을 '가짜 Claude…' 사유 아래에 적으면 걸린다", () => {
+  const prev = JSON.parse(fs.readFileSync(path.join(repo, "test", "baseline.json"), "utf8"));
+  const FAKE = "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)";
+  // 이 사유는 자동 확인의 윈도우 · Node 20에서도 통한다. 다른 환경 사유 아래에만 적힌 시험을 이 사유 아래에 베껴 적으면,
+  // 그 환경에서 그 시험들을 건너뛰고도 통과할 수 있게 된다.
+  const fake = new Set(prev.skips.env[FAKE]);
+  const others = [...new Set(Object.values(prev.skips.env).flat())].filter((id) => !fake.has(id));
+  assert.ok(others.length > 0, "다른 환경 사유 아래에만 적힌 시험이 있다");
+  const next = structuredClone(prev);
+  next.skips.env[FAKE].push(...others);
+  assert.deepEqual(validateBaseline(next), [], "모양은 멀쩡한 변경이다");
+  const found = checkAppendOnly(prev, next);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.ok(found[0].includes(`${others.length}개`) && found[0].includes(FAKE), found[0]);
 });
 
 // ── 도구를 실제로 실행 ────────────────────────────────
@@ -620,8 +745,9 @@ function project(files) {
   return dir;
 }
 function cli(dir, args = [], env = {}) {
-  // 바깥(이 시험을 돌리는 쪽)의 설정이 안쪽 실행에 섞이지 않게 한다: 작업 요약 파일, 비교할 기준 지점, 자동 확인 표시
-  const e = { ...process.env };
+  // 바깥(이 시험을 돌리는 쪽)의 설정이 안쪽 실행에 섞이지 않게 한다: 작업 요약 파일, 비교할 기준 지점, 자동 확인 표시,
+  // 그리고 git 훅 안에서 물려받는 GIT_DIR 같은 변수 (시험이 일부러 넘기는 값은 아래에서 env로 따로 준다)
+  const e = withoutGitLocation(process.env);
   delete e.GITHUB_STEP_SUMMARY;
   delete e.CHECK_TESTS_BASE;
   delete e.CI;
@@ -638,6 +764,16 @@ test("도구 실행: 기준선대로 돌면 0으로 끝나고, 숫자와 건너�
   assert.ok(r.out.includes("기준선 3개 모두 있음 · 통과 2 · 실패 0 · 건너뜀 1 · 사유 없는 건너뜀 0"), r.out);
   assert.ok(r.out.includes("환경 사유 — 1개") && r.out.includes("test/a.test.js › 건너뜀"), r.out);
   assert.ok(r.out.includes("문제 없음"), r.out);
+});
+
+test("도구 실행: 기준선 파일을 이전 것과 비교하지 않았으면, 결과표에 그렇다고 알린다", RUN, () => {
+  // git으로 받은 폴더가 아니고 비교할 지점도 주지 않은 실행: 기준선 파일을 고쳤는지는 이 실행으로 알 수 없다
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const summary = path.join(dir, "summary.md");
+  const r = cli(dir, [], { GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.out.includes("기준선 파일을 이전 것과 비교하지 않았습니다"), r.out);
+  assert.ok(fs.readFileSync(summary, "utf8").includes("기준선 파일을 이전 것과 비교하지 않았습니다"), "작업 요약에도 적힌다");
 });
 
 test("도구 실행: 자동 확인(CI)에서는 '개인 PC라서 건너뛴다'는 사유가 통하지 않는다", RUN, () => {
@@ -840,14 +976,34 @@ test("도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 결
   const preload = path.join(dir, "exit5.cjs");
   fs.writeFileSync(preload, 'if (process.execArgv.includes("--test")) process.on("exit", () => { process.exitCode = 5; });\n');
   const r = cli(dir, [], preloadOption(preload));
-  assert.ok(r.out.includes("문제 없음"), r.out);
   assert.equal(r.code, 5, r.out);
+  // 시험 쪽에서는 문제가 하나도 나오지 않았다. 그래도 결과표는 '문제 없음'이라고 하지 않고, 실패로 끝났다는 것과 끝난 값을 적는다
+  // (끝난 값은 실패인데 결과표만 '문제 없음'이라고 나오면 안 된다)
+  assert.ok(r.out.includes("기준선 3개 모두 있음 · 통과 2 · 실패 0 · 건너뜀 1 · 사유 없는 건너뜀 0"), r.out);
+  assert.equal(r.out.includes("문제 없음"), false, r.out);
+  assert.ok(r.out.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 5)"), r.out);
   // 그런 실행에서는 새 시험도 등록하지 않는다
   fs.appendFileSync(path.join(dir, "test", "a.test.js"), 'test("새로 쓴 시험", () => {});\n');
   const before = readBaseline(dir);
   const add = cli(dir, ["--add", "9-9"], preloadOption(preload));
   assert.equal(add.code, 5, add.out);
   assert.equal(readBaseline(dir), before, "기준선 파일은 그대로");
+});
+
+test("도구 실행: 시험 묶음의 뒷정리가 실패해서 시험 프로그램이 실패로 끝나면, 결과표도 '문제 없음'이라고 하지 않는다", RUN, () => {
+  // 묶음(describe)의 뒷정리(after)에서 오류가 나면: 안의 시험은 통과로 보고되지만 묶음이 실패해서 node --test는 1로 끝난다.
+  // 묶음은 시험으로 세지 않으므로, 끝난 값을 결과표에 적지 않으면 '실패 0 · 문제 없음'이라고 나온 채 1로 끝나게 된다.
+  const hook = ['const { describe, it, after } = require("node:test");', 'describe("묶음", () => {', '  after(() => { throw new Error("뒷정리에서 난 오류"); });', '  it("안쪽", () => {});', "});", ""].join("\n");
+  const baseline = { ...fixtureBaseline(), tests: ["test/h.test.js › 묶음 › 안쪽"], skips: {} };
+  const dir = project({ "test/h.test.js": hook, "test/baseline.json": baseline });
+  const summary = path.join(dir, "summary.md");
+  const r = cli(dir, [], { GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.out.includes("문제 없음"), false, r.out);
+  assert.ok(r.out.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 1)"), r.out);
+  const md = fs.readFileSync(summary, "utf8");
+  assert.equal(md.includes("문제 없음"), false, "작업 요약에도 '문제 없음'이라고 적지 않는다");
+  assert.ok(md.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 1)"), md);
 });
 
 test("도구 실행: 시험 결과 기록을 읽을 수 없으면, 시험 프로그램이 0으로 끝났어도 통과시키지 않는다", RUN, () => {
@@ -953,10 +1109,11 @@ const gitExe = findOnPath("git", process.env.PATH, { isFile: (f) => fs.existsSyn
 const needsGit = { ...RUN, skip: gitExe ? false : "git이 없음" };
 function gitRepo(dir) {
   const git = (...args) => {
+    // 바깥에서 물려받은 GIT_DIR 같은 변수를 빼고 실행한다 (이 시험이 git 훅 안에서 돌 때, 훅을 부른 저장소가 아니라 이 폴더에서 일하게)
     const r = spawnSync(
       gitExe,
       ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", ...args],
-      { cwd: dir, encoding: "utf8", windowsHide: true, timeout: 60_000 },
+      { cwd: dir, encoding: "utf8", env: withoutGitLocation(process.env), windowsHide: true, timeout: 60_000 },
     );
     assert.equal(r.status, 0, `git ${args.join(" ")}\n${r.stdout}${r.stderr}`);
   };
@@ -967,6 +1124,65 @@ const commitAll = (git, message) => {
   git("add", "-A");
   git("commit", "-q", "-m", message);
 };
+
+test("시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리켜도, 시험용 저장소를 만들고 도구를 돌리는 일이 그 저장소를 건드리지 않는다", needsGit, () => {
+  // '다른 저장소': 커밋이 하나 있는 저장소. git 훅 안에서는 git이 이런 변수로 '지금 커밋하던 저장소'를 가리켜 둔다.
+  const other = project({ "real.txt": "실제 작업\n" });
+  commitAll(gitRepo(other), "실제 저장소의 커밋");
+  const inOther = (...args) => spawnSync(gitExe, args, { cwd: other, encoding: "utf8", windowsHide: true, timeout: 60_000 }).stdout.trim();
+  const state = () => ({ log: inOther("log", "--format=%s"), status: inOther("status", "--porcelain") });
+  assert.deepEqual(state(), { log: "실제 저장소의 커밋", status: "" });
+
+  const names = ["GIT_DIR", "GIT_INDEX_FILE"];
+  const saved = names.map((name) => process.env[name]);
+  let dir;
+  let r;
+  const otherGit = path.join(other, ".git").split(path.sep).join("/"); // git은 윈도우에서도 이 값을 /로 적는다
+  process.env.GIT_DIR = otherGit;
+  process.env.GIT_INDEX_FILE = `${otherGit}/index`;
+  try {
+    // 시험용 저장소를 만들어 커밋하고(gitRepo), 기준선 파일을 고친 뒤 도구를 돌린다(cli)
+    dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+    commitAll(gitRepo(dir), "시험용 저장소의 커밋");
+    fs.writeFileSync(path.join(dir, "test", "a.test.js"), FIXTURE.replace('test("둘", () => {});\n', ""));
+    const b = fixtureBaseline();
+    b.tests = b.tests.filter((id) => id !== "test/a.test.js › 둘");
+    fs.writeFileSync(path.join(dir, "test", "baseline.json"), JSON.stringify(b, null, 2) + "\n");
+    r = cli(dir, ["--base", "HEAD"]);
+  } finally {
+    names.forEach((name, i) => {
+      if (saved[i] === undefined) delete process.env[name];
+      else process.env[name] = saved[i];
+    });
+  }
+  assert.deepEqual(state(), { log: "실제 저장소의 커밋", status: "" }, "다른 저장소에 커밋이 생기거나 그 색인이 바뀌지 않았다");
+  assert.ok(fs.existsSync(path.join(dir, ".git")), "시험용 폴더에 저장소가 따로 생겼다");
+  // 도구는 시험용 저장소의 이전 기준선 파일과 비교했다 (다른 저장소에는 기준선 파일이 없어서, 그쪽을 읽었다면 '처음 넣는 변경'이라며 통과한다)
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+});
+
+test("도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 시험 폴더의 저장소에서 이전 기준선 파일을 읽는다", needsGit, () => {
+  const other = project({ "real.txt": "다른 저장소\n" });
+  commitAll(gitRepo(other), "다른 저장소의 커밋");
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const git = gitRepo(dir);
+  commitAll(git, "기준");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  // 시험 '둘'을 지우고 기준선 파일에서도 뺀다
+  fs.writeFileSync(path.join(dir, "test", "a.test.js"), FIXTURE.replace('test("둘", () => {});\n', ""));
+  const b = fixtureBaseline();
+  b.tests = b.tests.filter((id) => id !== "test/a.test.js › 둘");
+  fs.writeFileSync(path.join(dir, "test", "baseline.json"), JSON.stringify(b, null, 2) + "\n");
+  // 다른 저장소의 HEAD에는 기준선 파일이 없고 origin/main도 없다. 도구가 그쪽을 읽으면 고친 것을 알아채지 못한다.
+  const otherGit = path.join(other, ".git").split(path.sep).join("/");
+  const hook = { GIT_DIR: otherGit, GIT_INDEX_FILE: `${otherGit}/index` };
+  for (const args of [["--base", "HEAD"], []]) {
+    const r = cli(dir, args, hook);
+    assert.equal(r.code, 1, `${args.join(" ")}\n${r.out}`);
+    assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), `${args.join(" ")}\n${r.out}`);
+  }
+});
 
 test("도구 실행: --base로 준 지점의 기준선 파일과 비교해, 덧붙이기 말고 고쳤으면 1로 끝난다", needsGit, () => {
   const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
@@ -995,6 +1211,31 @@ test("도구 실행: --base로 준 지점의 기준선 파일과 비교해, 덧�
   assert.ok(noRef.out.includes("비교할 지점(no-such-ref)을 찾지 못했습니다"), noRef.out);
 });
 
+test("도구 실행: 비교할 지점을 주지 않아도, 받아 둔 origin/main이 있으면 그것의 기준선 파일과 비교한다", needsGit, () => {
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const git = gitRepo(dir);
+  commitAll(git, "기준");
+  git("update-ref", "refs/remotes/origin/main", "HEAD"); // 원격 저장소의 main을 받아 둔 것처럼 만든다
+  const same = cli(dir);
+  assert.equal(same.code, 0, same.out);
+  assert.ok(same.out.includes("origin/main"), same.out);
+  assert.equal(same.out.includes("비교하지 않았습니다"), false, same.out);
+
+  // 시험 '둘'을 지우고 기준선 파일에서도 뺀다 → 비교할 지점을 주지 않았어도, 기준선을 고친 것이 걸린다
+  fs.writeFileSync(path.join(dir, "test", "a.test.js"), FIXTURE.replace('test("둘", () => {});\n', ""));
+  const b = fixtureBaseline();
+  b.tests = b.tests.filter((id) => id !== "test/a.test.js › 둘");
+  fs.writeFileSync(path.join(dir, "test", "baseline.json"), JSON.stringify(b, null, 2) + "\n");
+  const r = cli(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+  assert.ok(r.out.includes("origin/main"), "무엇과 비교했는지 알려 준다");
+  // 비교할 지점을 따로 주면 그쪽을 쓴다: 고친 것을 커밋한 뒤의 HEAD와 비교하면 달라진 것이 없다
+  commitAll(git, "기준선을 고친 커밋");
+  assert.equal(cli(dir, ["--base", "HEAD"]).code, 0, "따로 준 지점이 먼저다");
+  assert.equal(cli(dir).code, 1, "주지 않으면 다시 origin/main과 비교한다");
+});
+
 test("도구 실행: 비교할 지점에 기준선 파일이 아직 없으면(처음 넣는 변경) 그렇다고 알리고 통과한다", needsGit, () => {
   const dir = project({ "test/a.test.js": FIXTURE });
   commitAll(gitRepo(dir), "기준선 파일을 넣기 전");
@@ -1002,6 +1243,25 @@ test("도구 실행: 비교할 지점에 기준선 파일이 아직 없으면(�
   const r = cli(dir, ["--base", "HEAD"]);
   assert.equal(r.code, 0, r.out);
   assert.ok(r.out.includes("기준선 파일이 아직 없습니다 (처음 넣는 변경)"), r.out);
+});
+
+test("도구 실행: 비교할 지점에 기준선 파일이 있는데 지금 읽은 파일은 거기 없으면(링크를 거쳐 읽은 경우 등), 처음 넣는 변경으로 알고 통과시키지 않는다", needsGit, () => {
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  commitAll(gitRepo(dir), "기준");
+  // 시험 '둘'을 지우고, 그것을 뺀 기준선 파일을 다른 폴더(store)에 둔다. 그 폴더를 가리키는 링크(linked)도 만든다.
+  // 링크를 거쳐 읽으면 실제 경로(store/baseline.json)로 풀리는데, 비교할 지점에는 그 경로의 파일이 없다.
+  fs.writeFileSync(path.join(dir, "test", "a.test.js"), FIXTURE.replace('test("둘", () => {});\n', ""));
+  const b = fixtureBaseline();
+  b.tests = b.tests.filter((id) => id !== "test/a.test.js › 둘");
+  fs.mkdirSync(path.join(dir, "store"));
+  fs.writeFileSync(path.join(dir, "store", "baseline.json"), JSON.stringify(b, null, 2) + "\n");
+  fs.symlinkSync(path.join(dir, "store"), path.join(dir, "linked"), "junction"); // 윈도우: 관리자 권한 없이 만들 수 있는 폴더 링크. 다른 곳: 보통의 링크
+  for (const asked of [path.join(dir, "linked", "baseline.json"), path.join(dir, "store", "baseline.json")]) {
+    const r = cli(dir, ["--baseline", asked, "--base", "HEAD"]);
+    assert.equal(r.code, 1, `${asked}\n${r.out}`);
+    assert.ok(r.out.includes("지금 읽은 기준선 파일(store/baseline.json)은 그 지점에 없습니다"), `${asked}\n${r.out}`);
+    assert.equal(r.out.includes("처음 넣는 변경"), false, `${asked}\n${r.out}`);
+  }
 });
 
 test("도구 실행: 비교할 지점의 기준선 파일을 읽을 수 없으면 통과시키지 않는다", needsGit, () => {
