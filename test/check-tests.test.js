@@ -1167,7 +1167,10 @@ test("시험 도우미: git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE이 다른 �
   assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
 });
 
-test("시험 파일: 진짜 git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE을 물려받은 채로 돌려도, 위의 도우미 시험이 통과하고 훅을 부른 저장소는 그대로다", needsGit, () => {
+test("시험 파일: 진짜 git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE을 물려받은 채로 돌려도, 위의 도우미 시험이 통과하고 훅을 부른 저장소는 그대로다", needsGit, (t) => {
+  // 이 시험이 시작한 안쪽 실행(아래) 안에서는 이 시험을 다시 돌리지 않는다. 안쪽 실행이 이 시험을 또 고르면 그 안에서 또 안쪽 실행을 시작해서 끝없이 자기를 부른다.
+  // 통과가 아니라 건너뜀으로 남긴다 — 이 표시가 바깥에서 잘못 들어온 실행에서, 이 시험이 돌지 않은 것이 드러나게.
+  if (process.env.CHECK_TESTS_INNER_RUN) return t.skip("안쪽 실행에서는 다시 돌리지 않음");
   // '훅을 부른 저장소': 커밋이 하나 있는 저장소. 이 시험 파일을 돌리는 프로그램에 GIT_DIR · GIT_INDEX_FILE로 이 저장소를 가리켜 준다
   // (위의 도우미 시험은 그 변수를 시험 안에서만 잠깐 넣는다 — 진짜 훅 안에서는 시험이 시작되기 전부터 들어 있다).
   const hook = project({ "real.txt": "훅을 부른 저장소\n" });
@@ -1175,8 +1178,11 @@ test("시험 파일: 진짜 git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE을 물�
   const state = () => ({ log: readGit(hook, "log", "--format=%s"), status: readGit(hook, "status", "--porcelain") });
   assert.deepEqual(state(), { log: "훅을 부른 저장소의 커밋", status: "" });
   const hookGit = path.join(hook, ".git").split(path.sep).join("/");
-  const env = { ...process.env, GIT_DIR: hookGit, GIT_INDEX_FILE: `${hookGit}/index` };
+  const env = { ...process.env, GIT_DIR: hookGit, GIT_INDEX_FILE: `${hookGit}/index`, CHECK_TESTS_INNER_RUN: "1" };
   delete env.NODE_TEST_CONTEXT; // 안쪽 node --test가 '시험 파일 하나'처럼 굴지 않게
+  // 바깥의 NODE_OPTIONS는 안쪽 실행에 넘기지 않는다: 거기에 시험 이름을 고르는 옵션이 들어 있으면 안쪽 실행이 아래 무늬 말고 다른 시험(이 시험 포함)도 고른다
+  // (윈도우에서는 환경 변수 이름의 대소문자가 다를 수 있어서, 대소문자를 가리지 않고 뺀다)
+  for (const name of Object.keys(env)) if (name.toUpperCase() === "NODE_OPTIONS") delete env[name];
   // 이 파일에서 위의 도우미 시험 하나만 골라 돌린다 (이 시험의 이름은 그 무늬에 걸리지 않는다 — 걸리면 끝없이 자기를 부른다)
   const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=^시험 도우미: git 훅 안처럼", fileURLToPath(import.meta.url)], {
     encoding: "utf8",
@@ -1189,6 +1195,85 @@ test("시험 파일: 진짜 git 훅 안처럼 GIT_DIR · GIT_INDEX_FILE을 물�
   assert.match(out, /^# pass 1\r?$/m, out);
   assert.match(out, /^# fail 0\r?$/m, out);
   assert.deepEqual(state(), { log: "훅을 부른 저장소의 커밋", status: "" }, "훅을 부른 저장소에 커밋이 생기거나 그 색인이 바뀌지 않았다");
+});
+
+// ── 위의 '시험 파일: …' 시험이 자기를 다시 부르지 않는지 ──
+// 그 시험은 이 시험 파일을 한 번 더 돌린다(안쪽 실행). 안쪽 실행이 그 시험을 또 고르면, 그 안에서 또 안쪽 실행을 시작해서 끝없이 자기를 부르게 된다
+// (예: 시험 이름을 고르는 옵션이 NODE_OPTIONS로 들어와 안쪽 실행까지 따라간 경우).
+// 아래 두 시험은 그 시험 하나만 골라 이 파일을 돌리면서, 먼저 읽히는 작은 프로그램(WATCH)으로 '이 파일을 또 돌리려는 시도'를 받아 적는다.
+// WATCH는 허락한 횟수(CHECK_TESTS_WATCH_ALLOW)를 넘는 시도를 실제로 실행하지 않고 실패한 것으로 돌려준다
+// — 그 시험이 잘못 고쳐져도, 그것을 알아내는 이 두 시험 때문에 실행이 끝없이 불어나지 않게.
+const SELF = fileURLToPath(import.meta.url);
+const WATCH = [
+  'const cp = require("node:child_process");',
+  'const fs = require("node:fs");',
+  'const path = require("node:path");',
+  "const real = cp.spawnSync;",
+  "cp.spawnSync = function (command, args, options) {",
+  '  const again = Array.isArray(args) && args.includes("--test") && args.some((a) => path.basename(String(a)) === process.env.CHECK_TESTS_WATCH_FILE);',
+  "  if (!again) return real.apply(this, arguments);",
+  "  const env = (options && options.env) || process.env;",
+  "  const pick = (name) => {",
+  "    const key = Object.keys(env).find((k) => k.toUpperCase() === name);",
+  "    return key === undefined ? null : env[key];",
+  "  };",
+  "  const depth = Number(process.env.CHECK_TESTS_WATCH_DEPTH || 0);",
+  "  const allowed = depth < Number(process.env.CHECK_TESTS_WATCH_ALLOW || 0);",
+  '  fs.appendFileSync(process.env.CHECK_TESTS_WATCH_RECORD, JSON.stringify({ depth, allowed, marker: pick("CHECK_TESTS_INNER_RUN"), nodeOptions: pick("NODE_OPTIONS") }) + "\\n");',
+  '  if (!allowed) return { pid: 0, output: [null, "", "watch: not started"], stdout: "", stderr: "watch: not started", status: 1, signal: null };',
+  "  return real.call(this, command, args, { ...options, env: { ...env, CHECK_TESTS_WATCH_DEPTH: String(depth + 1) } });",
+  "};",
+  'require("node:module").syncBuiltinESMExports(); // import로 가져다 쓰는 쪽(이 시험 파일)에도 바꾼 것이 보이게',
+  "",
+].join("\n");
+// '시험 파일: …' 시험 하나만 골라 이 파일을 돌린다. allow: 이 파일을 또 돌리는 것을 몇 번까지 실제로 실행하게 둘지
+// 돌려주는 것: 끝난 값, 출력, WATCH가 받아 적은 시도들
+//   (depth: 몇 번째 안쪽에서 한 시도인지, allowed: 실제로 실행했는지, marker · nodeOptions: 그 실행에 넘기려던 환경의 CHECK_TESTS_INNER_RUN · NODE_OPTIONS)
+function runHookFileTest(allow, env = {}) {
+  const dir = project({ "watch.cjs": WATCH });
+  const record = path.join(dir, "again.jsonl");
+  // 이 시험을 돌리는 쪽에서 물려받은 것 가운데 결과를 바꿀 것은 뺀다. NODE_OPTIONS도 뺀다 — 거기에 시험 이름을 고르는 옵션이 있으면 이 실행이 그 시험 말고 다른 시험도 고른다
+  const outer = withoutGitLocation(process.env);
+  for (const name of Object.keys(outer)) if (["NODE_TEST_CONTEXT", "NODE_OPTIONS", "CHECK_TESTS_INNER_RUN", "CHECK_TESTS_WATCH_DEPTH"].includes(name.toUpperCase())) delete outer[name];
+  // 이 실행의 NODE_OPTIONS에는 WATCH를 먼저 읽히는 옵션만 넣는다.
+  // 윈도우에서는 환경 변수 이름의 대소문자가 달라도 같은 변수라서, 거기서는 일부러 이름을 다르게 적는다 — 그렇게 적힌 NODE_OPTIONS도 안쪽 실행에 넘어가지 않는지 보려고
+  const optionsName = process.platform === "win32" ? "Node_Options" : "NODE_OPTIONS";
+  const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=^시험 파일: 진짜 git 훅 안처럼", SELF], {
+    encoding: "utf8",
+    env: {
+      ...outer,
+      [optionsName]: `--require "${path.join(dir, "watch.cjs").replace(/\\/g, "/")}"`,
+      CHECK_TESTS_WATCH_FILE: path.basename(SELF),
+      CHECK_TESTS_WATCH_RECORD: record,
+      CHECK_TESTS_WATCH_ALLOW: String(allow),
+      ...env,
+    },
+    windowsHide: true,
+    timeout: 240_000,
+  });
+  const again = fs.existsSync(record) ? fs.readFileSync(record, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+  return { code: r.status, out: `${r.stdout || ""}${r.stderr || ""}`, again };
+}
+
+test("안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 자기가 시작한 안쪽 실행 안에서는(CHECK_TESTS_INNER_RUN) 이 파일을 또 돌리지 않는다", needsGit, () => {
+  // 안쪽 실행인 것처럼 표시를 넣고 그 시험만 골라 돌린다. 이 파일을 또 돌리려 하면 WATCH가 실행하지 않고 받아 적는다 (허락 0번)
+  const r = runHookFileTest(0, { CHECK_TESTS_INNER_RUN: "1" });
+  assert.deepEqual(r.again, [], `이 파일을 또 돌리려 하지 않았다\n${r.out}`);
+  assert.equal(r.code, 0, r.out);
+  // 그 시험은 통과가 아니라 건너뜀으로 남는다 (이 표시가 바깥에서 잘못 들어온 실행이 조용히 통과하지 않게)
+  assert.match(r.out, /^[ \t]*ok \d+ - 시험 파일: 진짜 git 훅 안처럼[^\n]* # SKIP 안쪽 실행에서는 다시 돌리지 않음\r?$/m, r.out);
+  assert.match(r.out, /^# pass 0\r?$/m, r.out);
+  assert.match(r.out, /^# fail 0\r?$/m, r.out);
+});
+
+test("안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 안쪽 실행에 표시(CHECK_TESTS_INNER_RUN)를 넣고 바깥의 NODE_OPTIONS는 넘기지 않는다", needsGit, () => {
+  // 그 시험만 골라 돌린다 (안쪽 실행 한 번은 실제로 실행하게 둔다). WATCH를 NODE_OPTIONS로 읽히므로, 그 시험이 돌 때 NODE_OPTIONS에는 값이 들어 있다
+  const r = runHookFileTest(1);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^# pass 1\r?$/m, r.out);
+  assert.match(r.out, /^# fail 0\r?$/m, r.out);
+  // 안쪽 실행은 한 번만 시작했고, 그 환경에는 표시가 들어 있으며 NODE_OPTIONS는 없다
+  assert.deepEqual(r.again, [{ depth: 0, allowed: true, marker: "1", nodeOptions: null }], r.out);
 });
 
 test("도구 실행: GIT_DIR · GIT_INDEX_FILE이 다른 저장소를 가리키는 채로 실행돼도(git 훅 안), 시험 폴더의 저장소에서 이전 기준선 파일을 읽는다", needsGit, () => {
@@ -1392,6 +1477,41 @@ test("도구 실행: 갈라져 나온 지점과 비교할 때도, 내 작업이 
   assert.equal(r.code, 1, r.out);
   assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
   assert.equal(r.out.includes("빠졌습니다"), false, `앞선 쪽에만 있는 시험은 문제로 세지 않는다\n${r.out}`);
+});
+
+// 내 작업이 '한 커밋으로 합치기(squash)'로 main에 들어간 뒤의 모습을 만든다:
+//   C1(기준선 파일을 넣기 전) ── S (받아 둔 origin/main: 내용은 W1과 같지만, W1과 이어져 있지 않다)
+//     └ W1(내 작업: 기준선 파일을 넣음)  ← work 가지 (돌려줄 때는 여기에 서 있다)
+// 갈라져 나온 지점은 C1인데, 거기에는 기준선 파일이 아직 없다.
+function squashedIntoMain() {
+  const dir = project({ "test/a.test.js": FIXTURE });
+  const git = gitRepo(dir);
+  commitAll(git, "기준선 파일을 넣기 전");
+  git("checkout", "-q", "-b", "work");
+  fs.writeFileSync(path.join(dir, "test", "baseline.json"), JSON.stringify(fixtureBaseline(), null, 2) + "\n");
+  commitAll(git, "내 작업: 기준선 파일을 넣음");
+  git("checkout", "-q", "--detach", "HEAD~1");
+  git("merge", "-q", "--squash", "work");
+  git("commit", "-q", "-m", "main: 내 작업을 한 커밋으로 합쳐 넣음");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "-q", "work");
+  return { dir, git };
+}
+
+test("도구 실행: 갈라져 나온 지점에 기준선 파일이 아직 없으면(내 작업이 한 커밋으로 합쳐져 main에 들어간 뒤 등), 받아 둔 origin/main의 기준선 파일과 비교한다", needsGit, () => {
+  const { dir, git } = squashedIntoMain();
+  const same = cli(dir);
+  assert.equal(same.code, 0, `고친 것이 없으면 통과한다\n${same.out}`);
+  // 이어서 한 작업이 시험 '둘'을 지우고 기준선 파일에서도 뺀다 → main에 이미 등록된 시험을 뺀 것이 걸린다
+  // (갈라져 나온 지점과 비교하면, 거기에는 기준선 파일이 없어서 '처음 넣는 변경'이라며 통과한다)
+  dropTestTwo(dir);
+  commitAll(git, "내 작업: 기준선을 고친 커밋");
+  const r = cli(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+  assert.ok(r.out.includes("받아 둔 origin/main의 기준선 파일을 이전 것으로 삼았습니다"), r.out);
+  // 고친 것이 없을 때도, 받아 둔 origin/main에 기준선 파일이 이미 있으므로 '처음 넣는 변경'이라고 하지 않았다
+  assert.equal(same.out.includes("처음 넣는 변경"), false, same.out);
 });
 
 test("도구 실행: 받아 둔 origin/main과 이어진 이력이 없어서 갈라져 나온 지점을 찾을 수 없으면, 받아 둔 origin/main 그 자체와 비교한다", needsGit, () => {

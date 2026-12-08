@@ -70,6 +70,9 @@ const gitIn = (root, gitExe) => (args) => {
 //                   (origin/main과 비교하면, 갈라진 뒤 origin/main에서 더해진 시험이 '빠졌다'고 잘못 걸린다).
 //   kind "fetched": 받아 둔 origin/main 그 자체와 비교한다 (지금 커밋이 origin/main보다 앞서 있는 보통의 경우).
 //                   갈라져 나온 지점을 찾지 못한 경우에도 이렇게 한다 — 비교를 건너뛰는 쪽이 아니라 하는 쪽으로.
+//                   갈라져 나온 지점에 기준선 파일이 아직 없는 경우에도 이렇게 한다: 그 지점과 비교하면 '처음 넣는 변경'이라며
+//                   아무것도 비교하지 않게 되는데, origin/main에는 기준선 파일이 이미 있을 수 있다
+//                   (예: 내 작업이 '한 커밋으로 합치기'로 main에 들어간 뒤, 옛 가지에서 작업을 이어 가는 경우).
 // 받아 둔 origin/main은 정확한 자리(refs/remotes/…)로 가리킨다: 이름만(origin/main) 주면, 같은 이름의 이름표나 가지가 있을 때 git이 그쪽을 먼저 고른다.
 const DEFAULT_BASE = "refs/remotes/origin/main";
 const DEFAULT_BASE_SHOWN = "origin/main";
@@ -88,7 +91,12 @@ function defaultBase(root, gitExe, gitCheckout) {
   const found = head ? git(["merge-base", head, fetched]) : { ok: false, out: "" };
   const fork = found.ok ? found.out.trim() : "";
   if (fork && fork === head) return { ref: "HEAD", kind: "head" };
-  if (fork && fork !== fetched) return { ref: fork, kind: "fork", shown: fork.slice(0, 7) };
+  // 갈라져 나온 지점에 기준선 파일이 있는지 (목록을 읽지 못했으면 없는 것으로 본다 — origin/main과 비교하는 쪽으로)
+  const forkHasBaseline = () => {
+    const tree = git(["ls-tree", "-z", "--name-only", fork, "--", USUAL_BASELINE]);
+    return tree.ok && tree.out !== "";
+  };
+  if (fork && fork !== fetched && forkHasBaseline()) return { ref: fork, kind: "fork", shown: fork.slice(0, 7) };
   return { ref: DEFAULT_BASE, kind: "fetched", shown: DEFAULT_BASE_SHOWN };
 }
 

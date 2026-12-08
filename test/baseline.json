@@ -335,7 +335,10 @@
         "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점과 비교할 때도, 내 작업이 기준선 파일을 덧붙이기 말고 고친 것은 걸린다",
         "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main과 이어진 이력이 없어서 갈라져 나온 지점을 찾을 수 없으면, 받아 둔 origin/main 그 자체와 비교한다",
         "test/check-tests.test.js › 도구 실행: origin/main이라는 이름의 가지나 이름표가 따로 있어도, 받아 둔 origin/main(refs/remotes/origin/main)과 비교한다",
-        "test/check-tests.test.js › 도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다"
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다",
+        "test/check-tests.test.js › 안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 자기가 시작한 안쪽 실행 안에서는(CHECK_TESTS_INNER_RUN) 이 파일을 또 돌리지 않는다",
+        "test/check-tests.test.js › 안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 안쪽 실행에 표시(CHECK_TESTS_INNER_RUN)를 넣고 바깥의 NODE_OPTIONS는 넘기지 않는다",
+        "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점에 기준선 파일이 아직 없으면(내 작업이 한 커밋으로 합쳐져 main에 들어간 뒤 등), 받아 둔 origin/main의 기준선 파일과 비교한다"
       ]
     }
   ],
@@ -518,7 +521,10 @@
         "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점과 비교할 때도, 내 작업이 기준선 파일을 덧붙이기 말고 고친 것은 걸린다",
         "test/check-tests.test.js › 도구 실행: 받아 둔 origin/main과 이어진 이력이 없어서 갈라져 나온 지점을 찾을 수 없으면, 받아 둔 origin/main 그 자체와 비교한다",
         "test/check-tests.test.js › 도구 실행: origin/main이라는 이름의 가지나 이름표가 따로 있어도, 받아 둔 origin/main(refs/remotes/origin/main)과 비교한다",
-        "test/check-tests.test.js › 도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다"
+        "test/check-tests.test.js › 도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다",
+        "test/check-tests.test.js › 안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 자기가 시작한 안쪽 실행 안에서는(CHECK_TESTS_INNER_RUN) 이 파일을 또 돌리지 않는다",
+        "test/check-tests.test.js › 안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 안쪽 실행에 표시(CHECK_TESTS_INNER_RUN)를 넣고 바깥의 NODE_OPTIONS는 넘기지 않는다",
+        "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점에 기준선 파일이 아직 없으면(내 작업이 한 커밋으로 합쳐져 main에 들어간 뒤 등), 받아 둔 origin/main의 기준선 파일과 비교한다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",
