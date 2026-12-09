@@ -48,7 +48,7 @@ jobs:
         shell: bash
         run: |
           node --version
-          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs; do
+          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs tools/argv-case.mjs tools/check-fixtures.mjs; do
             node --check "$f"
           done
       # Node 25.5 이상은 시험이 스스로 묶는다 (tools/fake-bin.mjs). 그보다 낮은 버전에서만 여기서 묶어 준다.
@@ -102,6 +102,14 @@ jobs:
         env:
           CHECK_TESTS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node tools/check-tests.mjs
+      # 기준 파일 지킴이: 고정 파일(test/fixtures/*-golden.json)에 이미 있던 경우와, 기준선 파일에 이름이 적힌 기존 시험 파일의 줄을
+      # 합쳐질 지점(HEAD^1)과 비교한다. 덧붙이는 것은 통과하고, 고치거나 지운 곳은 허용 목록(test/fixtures/allowed-changes.json)에
+      # 이유와 함께 적혀 있어야 통과한다. 비교할 '이전'이 있는 PR에서만 돈다 (main에 합쳐진 뒤의 실행과 손으로 돌린 실행에서는 돌지 않는다).
+      - name: 기준 파일 지킴이 (고정 파일과 기존 시험 파일을 고쳤는지 확인)
+        if: always() && github.event_name == 'pull_request'
+        env:
+          CHECK_FIXTURES_BASE: HEAD^1
+        run: node tools/check-fixtures.mjs
       - name: 설정 도우미가 켜지는지 (설정 보기)
         if: always()
         run: npm run setup -- --show
