@@ -53,7 +53,7 @@ const image = (name = "shot.png") => ({ name, size: PNG.length, contentType: "im
 const old = (file) => fs.utimesSync(file, new Date(Date.now() - 5 * 3600_000), new Date(Date.now() - 5 * 3600_000));
 
 // 가짜 Claude가 없으면(윈도우에서 실행 파일로 묶지 않았을 때) 그것을 실행하는 시험은 건너뛴다.
-const needsFake = { skip: !hasFake };
+const needsFake = { skip: hasFake ? false : "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)" };
 test("Claude에게 봇의 비밀값을 환경변수로 넘기지 않는다", needsFake, async () => {
   await say("!unlock " + code());
   assert.match(await say("안녕"), /^ok/);
@@ -64,7 +64,7 @@ test("Claude에게 봇의 비밀값을 환경변수로 넘기지 않는다", nee
   assert.ok(env.PATH || env.Path, "다른 환경변수는 그대로");
 });
 
-test("첨부 폴더가 링크로 바뀌어 있으면 따라가지 않는다 (작업 폴더 밖의 파일을 지우거나 쓰지 않음)", { skip: process.platform === "win32" }, async () => {
+test("첨부 폴더가 링크로 바뀌어 있으면 따라가지 않는다 (작업 폴더 밖의 파일을 지우거나 쓰지 않음)", { skip: process.platform === "win32" ? "리눅스·macOS에서만 (윈도우는 심볼릭 링크를 만들려면 관리자 권한이 필요)" : false }, async () => {
   const root = path.join(WS, ".discord-attachments");
   // 정상 동작: 이미지를 저장하고, 오래된 것은 지운다
   assert.match(await say("이 그림 봐줘", { attachments: [image()] }), /^ok/);

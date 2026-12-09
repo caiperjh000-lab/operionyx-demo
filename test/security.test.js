@@ -123,7 +123,7 @@ test("폴더 포함 관계", () => {
   assert.equal(isInside("/a/b/..foo", "/a/b"), true, "'..foo'라는 이름의 하위 폴더");
 });
 
-test("심볼릭 링크로 홈 폴더를 가리키는 작업 폴더도 거부", { skip: process.platform === "win32" }, () => {
+test("심볼릭 링크로 홈 폴더를 가리키는 작업 폴더도 거부", { skip: process.platform === "win32" ? "리눅스·macOS에서만 (윈도우는 심볼릭 링크를 만들려면 관리자 권한이 필요)" : false }, () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "sec-link-"));
   const home = path.join(base, "home");
   fs.mkdirSync(home);
@@ -155,7 +155,7 @@ test("샌드박스 설정", () => {
   assert.ok(s.sandbox.filesystem.denyRead.includes("/bot"));
 });
 
-test("파일 권한: 다른 사용자가 읽을 수 있는 파일만 좁힌다", { skip: process.platform === "win32" }, async () => {
+test("파일 권한: 다른 사용자가 읽을 수 있는 파일만 좁힌다", { skip: process.platform === "win32" ? "리눅스·macOS에서만 (윈도우는 chmod식 파일 권한 구분이 없음)" : false }, async () => {
   const { tightenFiles, isLooseFile } = await import("../security.js");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bot-perm-test-"));
   const loose = path.join(dir, ".env");

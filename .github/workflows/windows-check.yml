@@ -35,6 +35,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # 한 단계 앞까지 받는다: PR에서는 그것이 '합쳐질 가지(main)의 끝'이라, 아래 시험 단계가 기준선 파일을 그것과 비교한다
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
@@ -46,7 +48,7 @@ jobs:
         shell: bash
         run: |
           node --version
-          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs; do
+          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs; do
             node --check "$f"
           done
       # Node 25.5 이상은 시험이 스스로 묶는다 (tools/fake-bin.mjs). 그보다 낮은 버전에서만 여기서 묶어 준다.
@@ -92,9 +94,14 @@ jobs:
           shellcheck --version | sed -n 2p
           # -x: 설치 도우미가 불러다 쓰는 관리 스크립트(linux-bot.sh)까지 따라가서 본다
           shellcheck -x manage.sh scripts/linux-bot.sh scripts/linux-setup.sh install.sh
-      - name: 시험
+      # 시험을 돌리고 결과표를 낸다 (docs/testing.md의 '결과표'). npm test와 같은 시험을 돌리되, 다음도 실패로 본다:
+      # 기준선(test/baseline.json)의 시험이 사라짐, 사유 없는 건너뜀, 돌던 시험이 건너뜀으로 바뀜, 등록하지 않은 새 시험.
+      # PR에서는 합쳐질 가지의 기준선 파일(HEAD^1)과도 비교해, 덧붙이기 말고 고친 곳이 있으면 실패한다.
+      - name: 시험 (결과표와 기준선 확인)
         if: always()
-        run: npm test
+        env:
+          CHECK_TESTS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node tools/check-tests.mjs
       - name: 설정 도우미가 켜지는지 (설정 보기)
         if: always()
         run: npm run setup -- --show
