@@ -4,12 +4,23 @@
 // FAKE_SCRIPT : 대본 JSON 파일. { "owner": [단계...], "review": [...], "arbiter": [...], "verify": [...] }
 //               단계 = { "text": "답변", "write": { "파일 이름": "내용" } }  (write는 작업 폴더에 파일을 쓴다)
 //               역할마다 차례로 하나씩 꺼내 쓰고, 다 쓰면 마지막 단계를 되풀이한다.
+//               고장을 흉내 내는 단계 (실패 문구 시험에 쓴다):
+//                 "result": { ... }            결과 줄에 덮어쓸 값. 예: { "subtype": "error_max_turns" }, { "is_error": true }
+//                 "exit": 3, "stderr": "글"    답하지 않고, 오류 글을 남긴 뒤 그 값으로 끝난다
+//                 "hang": true                 답하지 않고 기다린다 (봇이 멈출 때까지. 그래도 1분 뒤에는 스스로 끝난다)
 // FAKE_STATE  : 몇 번째 차례인지와 호출 기록(calls.jsonl)을 남기는 폴더
+//               기록 한 줄 = { role, n, tools, allowed, denied, mode,   ← 인자에서 뽑은 값 몇 가지
+//                              argv: 받은 인자 전체 (순서 그대로),
+//                              env: 받은 환경변수의 이름들 (값은 적지 않는다),
+//                              stdin: { bytes: 표준 입력으로 받은 바이트 수, sha256: 그 지문 } }
+// FAKE_NEEDLE : (선택) 이 글자가 어디에 들어 있었는지도 기록에 적는다
+//               → needle: { argv: 인자에 있었는지, env: 값에 그것이 든 환경변수의 이름들, stdin: 표준 입력에 있었는지 }
 //
 // 역할은 봇이 넘긴 지시문의 첫머리로 알아낸다 (bot.js의 reviewPrompt, arbiterPrompt, verifyPrompt).
 // 윈도우에서는 스크립트를 바로 실행할 수 없어서, 시험이 이것을 실행 파일(.exe)로 묶어 쓴다.
 const fs = require("fs");
 const path = require("path");
+const { createHash } = require("crypto");
 
 const args = process.argv.slice(2);
 const streamIn = args.includes("--input-format") && args[args.indexOf("--input-format") + 1] === "stream-json";
@@ -22,7 +33,8 @@ function roleOf(prompt) {
   return "owner";
 }
 
-function answer(prompt) {
+// raw: 표준 입력으로 받은 바이트 그대로 (stream-json이면 첫 줄과 그 줄바꿈까지), prompt: 거기서 읽어 낸 지시문
+function answer(raw, prompt) {
   const role = roleOf(prompt);
   const stateDir = process.env.FAKE_STATE;
   const script = JSON.parse(fs.readFileSync(process.env.FAKE_SCRIPT, "utf8"));
@@ -35,29 +47,58 @@ function answer(prompt) {
     fs.writeFileSync(path.resolve(process.cwd(), name), content);
   }
   const at = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
-  fs.appendFileSync(
-    path.join(stateDir, "calls.jsonl"),
-    JSON.stringify({ role, n, tools: at("--tools"), allowed: at("--allowedTools"), denied: at("--disallowedTools"), mode: at("--permission-mode") }) + "\n",
-  );
-  const result = { type: "result", subtype: "success", is_error: false, result: step.text, session_id: "fake-session", num_turns: 1, usage: {} };
+  const record = {
+    role, n, tools: at("--tools"), allowed: at("--allowedTools"), denied: at("--disallowedTools"), mode: at("--permission-mode"),
+    argv: args,
+    env: Object.keys(process.env).sort(),
+    stdin: { bytes: raw.length, sha256: createHash("sha256").update(raw).digest("hex") },
+  };
+  const needle = process.env.FAKE_NEEDLE;
+  if (needle) {
+    record.needle = {
+      argv: args.some((a) => a.includes(needle)),
+      env: Object.keys(process.env).filter((k) => k !== "FAKE_NEEDLE" && String(process.env[k]).includes(needle)).sort(),
+      stdin: raw.includes(Buffer.from(needle, "utf8")),
+    };
+  }
+  fs.appendFileSync(path.join(stateDir, "calls.jsonl"), JSON.stringify(record) + "\n");
+
+  if (step.hang) {
+    setTimeout(() => process.exit(0), 60_000);
+    return;
+  }
+  if (step.exit !== undefined) {
+    if (step.stderr) fs.writeSync(2, String(step.stderr));
+    process.exit(Number(step.exit));
+  }
+  const result = { type: "result", subtype: "success", is_error: false, result: step.text, session_id: "fake-session", num_turns: 1, usage: {}, ...(step.result || {}) };
   process.stdout.write(JSON.stringify(result) + "\n");
   process.exit(0);
 }
 
 // stream-json 입력이면 첫 줄(사용자 메시지)만 읽고 바로 답한다. 봇은 결과가 나올 때까지 표준 입력을 열어 둔다.
-let buf = "";
-process.stdin.setEncoding("utf8");
+const chunks = [];
+let answered = false;
+function once(raw, prompt) {
+  if (answered) return;
+  answered = true;
+  answer(raw, prompt);
+}
 process.stdin.on("data", (d) => {
-  buf += d;
+  chunks.push(d);
   if (!streamIn) return;
-  const nl = buf.indexOf("\n");
+  const buf = Buffer.concat(chunks);
+  const nl = buf.indexOf(0x0a);
   if (nl < 0) return;
-  let text = buf.slice(0, nl);
+  let text = buf.subarray(0, nl).toString("utf8");
   try {
     const ev = JSON.parse(text);
     const c = ev.message?.content;
     text = typeof c === "string" ? c : (c || []).map((b) => b.text || "").join("");
   } catch {}
-  answer(text);
+  once(buf.subarray(0, nl + 1), text);
 });
-process.stdin.on("end", () => answer(buf));
+process.stdin.on("end", () => {
+  const buf = Buffer.concat(chunks);
+  once(buf, buf.toString("utf8"));
+});
