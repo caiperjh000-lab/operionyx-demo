@@ -110,6 +110,8 @@ test("검토: 문장 속에 인용한 판정 문구는 판정으로 보지 않�
   assert.equal(bot.rulingOf("RULING: ACCEPT라고 하려 했어요"), "UNKNOWN");
   assert.equal(bot.checkOf("답을 `CHECK: DONE`으로 쓰라고 했어요"), "UNKNOWN");
   assert.equal(bot.checkOf("CHECK: DONE_PARTIAL"), "UNKNOWN");
+  assert.equal(bot.verdict("VERDICT: APPROVED 또는 CHANGES_REQUESTED"), "UNKNOWN", "고를 것을 늘어놓은 줄");
+  assert.equal(bot.checkOf("CHECK: NOT_DONE    (1번만 DONE)"), "NOT_DONE");
   assert.equal(bot.verdict("> VERDICT: APPROVED\n앞선 검토를 옮겨 적은 것이에요."), "UNKNOWN");
   for (const t of ["좋아요\n**VERDICT: APPROVED**", "좋아요\n  VERDICT: APPROVED ", "좋아요\nVERDICT: APPROVED (작은 제안만 있음)", "좋아요\r\nVERDICT: APPROVED\r\n", "좋아요\n`VERDICT: APPROVED`", "좋아요\n**VERDICT:** APPROVED"]) assert.equal(bot.verdict(t), "APPROVED", t);
 });
@@ -191,10 +193,13 @@ test("검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가�
   const ex = (rule) => bot.diffExcludes(rule)?.map((p) => p.replace(/^:\(.*?\)/, ""));
   assert.deepEqual(ex("Edit(./a.txt),Bash(rm *)"), ["."], "읽기 금지가 아닌 규칙은 상관없음");
   assert.ok(ex("Read(./secrets/**)").includes("secrets/**"));
-  assert.ok(ex("Read(secrets/a.txt)").includes("secrets/a.txt"), "./ 없이 적은 규칙");
+  assert.ok(ex("Read(secrets/a.txt)").includes("**/secrets/a.txt"), "./ 없이 적은 규칙");
   assert.ok(ex("Read(*.key)").includes("**/*.key"), "이름만 적은 규칙은 모든 폴더에");
   assert.ok(ex("Read(.//x/a.txt)").includes("x/a.txt"));
   assert.ok(ex(`Read(/${inside}/x/a.txt)`).includes("x/a.txt"), "작업 폴더 안을 가리키는 전체 경로");
+  assert.ok(ex("Read(secrets/**)").includes("**/secrets/**"), "안쪽 폴더의 같은 이름도");
+  assert.ok(!ex("Read(./secrets/**)").includes("**/secrets/**"), "./로 시작하면 그 자리만");
+  if (process.platform === "win32") assert.equal(bot.diffExcludes(`Read(/${inside.slice(0, 2)}/**/secret.txt)`), null, "작업 폴더가 있는 드라이브 전체");
   assert.deepEqual(ex("Read(~/.ssh/**),Read(../other/**)"), ["."], "작업 폴더 밖을 가리키는 규칙");
   for (const all of ["Read", "Read(*)", "Read(**)", "Read(./**)", "Read(//**)"]) assert.equal(bot.diffExcludes(all), null, all);
 });

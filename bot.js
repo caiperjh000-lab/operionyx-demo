@@ -229,14 +229,14 @@ export function diffExcludes(rules) {
       if (IS_WIN) full = full.replace(/^\/([A-Za-z])(?=\/|$)/, "$1:");
       const parts = full.split("/");
       const wild = parts.findIndex((x) => /[*?[]/.test(x));
-      const base = (wild < 0 ? parts : parts.slice(0, wild)).join("/");
+      const base = (wild < 0 ? parts : parts.slice(0, wild)).join("/").replace(/^[A-Za-z]:$/, "$&/"); // 드라이브 글자만 남으면 그 드라이브의 맨 위
       if (!base || isInside(WORKING_DIR, base)) return null;
       if (!isInside(base, WORKING_DIR)) continue;
       const rel = path.relative(WORKING_DIR, base).replaceAll("\\", "/");
       if (rel.startsWith("..")) return null;
       p = [rel, ...(wild < 0 ? [] : parts.slice(wild))].join("/");
-    } else if (!p.includes("/")) {
-      p = `**/${p}`; // 이름만 적은 규칙은 모든 폴더에 적용된다
+    } else if (!/^\.?\//.test(p)) {
+      p = `**/${p}`; // ./ 없이 적은 규칙은 안쪽 폴더의 같은 이름에도 적용된다
     }
     p = p.replace(/^\.?\/+/, "").replace(/\/{2,}/g, "/").replace(/\/$/, "");
     if (p.split("/").includes("..")) continue; // 작업 폴더 밖
@@ -1912,7 +1912,7 @@ function lastMatch(text, re) {
   return all.length ? all[all.length - 1][1] : "UNKNOWN";
 }
 // 판정은 줄의 맨 앞에 쓴 것만 본다 (굵은 글씨 같은 꾸밈과 뒤의 덧붙인 말은 허용, 인용 표시 '>'가 붙은 줄은 제외). 문장 속에 인용한 문구를 판정으로 알아들으면 안 끝난 일을 '완료'로 알린다.
-const ruleLine = (key, words) => new RegExp(`^[ \\t*_#\`-]*${key}:[ \\t*_\`]*(${words})[*_\`.,]*(?=[ \\t(]|\\r?$)`, "gm");
+const ruleLine = (key, words) => new RegExp(`^[ \\t*_#\`-]*${key}:[ \\t*_\`]*(${words})[*_\`.,]*(?=[ \\t(]|\\r?$)(?![ \\t]*(?:또는|or\\b|[|/]))`, "gm");
 export const verdict = (text) => lastMatch(text, ruleLine("VERDICT", "APPROVED|CHANGES_REQUESTED"));
 export const rulingOf = (text) => lastMatch(text, ruleLine("RULING", "ACCEPT|FIX|ESCALATE"));
 export const checkOf = (text) => lastMatch(text, ruleLine("CHECK", "NOT_DONE|DONE"));
