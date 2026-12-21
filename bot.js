@@ -2024,7 +2024,7 @@ const clipMiddle = (text, n) => {
   const half = Math.floor(n / 2);
   // 그림 글자(이모지)가 반으로 쪼개지면 그 조각은 버린다
   const head = text.slice(0, half).replace(/[\uD800-\uDBFF]$/, "");
-  const tail = text.slice(-half).replace(/^[\uDC00-\uDFFF]/, "");
+  const tail = text.slice(text.length - half).replace(/^[\uDC00-\uDFFF]/, "");
   return `${head}\n…(가운데 ${(text.length - head.length - tail.length).toLocaleString("en-US")}자 생략)…\n${tail}`;
 };
 /** 오너의 보고를 줄인다. 파일을 바꾸지 않은 요청에서는 답변 자체가 검토 대상이므로, 변경 내역만큼 길게 끝까지 넘긴다. */
