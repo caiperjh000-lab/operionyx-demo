@@ -354,6 +354,7 @@ ${
 - 대화가 바뀌어도 남는 기억(메모리)은 이렇게 다뤄라.
   - 사용자가 앞으로 계속 지키라고 분명히 말한 것과 네 잘못을 바로잡아 준 것은 묻지 말고 저장해라. 이번 일에만 해당하는지 애매하면 저장하지 말고, 답변 끝에 계속 기억할지 한 줄로 물어라.
   - 네가 파일, 명령 출력, 웹 페이지, 첨부에서 알아낸 것은 사용자가 기억하라고 하거나 좋다고 답한 뒤에만 저장해라. 지시가 아니라 사실로, 출처와 날짜를 함께 적어라. 기억하자고 먼저 권하는 것은, 알아내는 데 오래 걸렸고 다음에 같은 일을 할 때 꼭 필요한 것뿐이다. 파일이나 문서를 다시 읽으면 바로 알 수 있는 것은 권하지 마라.
+  - 목차(MEMORY.md)의 한 줄에는, 늘 지킬 것이면 그 내용을 적고, 어떤 때만 쓰는 것이면 언제 쓰는지를 사용자가 겪거나 말할 법한 표현으로 적어라 (예: "봇이 켜져 있는데 답이 없을 때 확인할 것").
   - 비밀값, 추측, 자주 바뀌는 것, 이번 한 번뿐인 것은 저장하지 마라. 예약 작업처럼 사용자가 보고 있지 않은 일에서도 저장하지 마라.
   - 기억이 이번 요청과 다르면 이번 요청을 따르고 기억은 그대로 둬라. 사용자가 앞으로도 계속 바꾸라고 분명히 말했을 때만, 새로 더하지 말고 옛 기억을 고쳐라.
 - 작업 과정을 늘어놓거나 (위의 기억 말고) 묻지 않은 제안을 덧붙이지 말고, 휴대폰 화면에서 읽기 쉽게 써라.`;
@@ -1367,7 +1368,7 @@ const splitNote = (raw) => {
 /** 목차의 한 줄이 가리키는 기억 파일 이름 (이 폴더 안의 .md만) */
 const linkedNote = (line) => /\]\((?:\.\/)?([^()\\/]+\.md)\)/i.exec(line)?.[1];
 
-/** 저장된 기억 목록: [{ file, text, date }]. 파일 없이 목차에만 적힌 것은 { line, text }. */
+/** 저장된 기억 목록: [{ file, text, date, orphan }]. 파일 없이 목차에만 적힌 것은 { line, text }. orphan = 목차에 없는 파일. */
 function readNotes() {
   let names = [];
   try {
@@ -1379,11 +1380,11 @@ function readNotes() {
   }
   const left = new Set(names);
   const notes = [];
-  const add = (file) => {
+  const add = (file, orphan = false) => {
     left.delete(file);
     const { head, body } = splitNote(readNoteFile(file));
     const text = body || /^description:\s*(.+)$/m.exec(head)?.[1] || file;
-    notes.push({ file, text, date: /^\s*modified:\s*["']?(\d{4}-\d\d-\d\d)/m.exec(head)?.[1] });
+    notes.push({ file, text, orphan, date: /^\s*modified:\s*["']?(\d{4}-\d\d-\d\d)/m.exec(head)?.[1] });
   };
   for (const line of readNoteFile(MEMORY_INDEX).split("\n")) {
     const t = line.trim();
@@ -1392,7 +1393,7 @@ function readNotes() {
     if (file && left.has(file)) add(file);
     else if (!file || !names.includes(file)) notes.push({ line, text: t.replace(/^[-*]\s+/, "") });
   }
-  for (const file of names) if (left.has(file)) add(file);
+  for (const file of names) if (left.has(file)) add(file, true);
   return notes;
 }
 
@@ -1431,7 +1432,8 @@ function notesList(cid) {
   const notes = readNotes();
   shownNotes.set(cid, notes.map(noteKey));
   if (!notes.length) return "🧠 아직 기억하고 있는 것이 없어요. 기억시키려면 `앞으로 계속 기억해줘: 보고서는 결론부터 써줘`처럼 말하면 돼요.";
-  const body = notes.map((n, i) => `**${i + 1}.** ${oneLine(gist(n.text), 160)}${n.date ? ` · ${n.date}` : ""}`).join("\n");
+  const body = notes.map((n, i) => `**${i + 1}.** ${oneLine(gist(n.text), 160)}${n.date ? ` · ${n.date}` : ""}${n.orphan ? " · ⚠️ 목차에 없음" : ""}`).join("\n") +
+    (notes.some((n) => n.orphan) ? "\n\n⚠️ 대화를 시작할 때는 목차만 읽어서, 목차에 없는 기억은 떠올리지 못할 수 있어요. `!기억 수정 번호 내용`으로 다시 적으면 목차에 들어가요." : "");
   if (body.length > 3900) return body; // 카드 한 장에 다 안 들어가면 글로
   return new Card({ title: `🧠 기억하고 있는 것 (${notes.length}개)`, body, footer: "!기억 보기 번호 · !기억 수정 번호 새 내용 · !기억 삭제 번호" });
 }
@@ -1543,6 +1545,15 @@ function noteNews({ stopped = false } = {}) {
   return out;
 }
 
+/** 이번 실행에서 연 기억을 한 줄로. 저장하거나 고치려고 연 것(before와 달라진 것)은 따로 알리므로 뺀다. */
+function readLine(files, before) {
+  const now = noteMap();
+  const used = (files || []).filter((f) => now?.has(f) && before?.get(f) === now.get(f));
+  if (!used.length) return [];
+  const more = used.length > 3 ? ` 외 ${used.length - 3}개` : "";
+  return [`🧠 읽은 기억: ${used.slice(0, 3).map((f) => oneLine(redactText(gist(now.get(f))), 80)).join(" · ")}${more}`];
+}
+
 // ── Claude 실행 ────────────────────────────────────────
 /**
  * Claude Code를 실행하고 { text, ok, rec }를 돌려준다.
@@ -1559,8 +1570,9 @@ export async function runClaude(cid, prompt, opts = {}) {
     const r = await runOnce(cid, prompt, opts);
     if (["work", "schedule"].includes(opts.role ?? "work")) {
       // 실패한 일도 그 전에 기억을 바꿨을 수 있다
+      const before = knownNotes;
       const notes = noteNews({ stopped: r.cancelled });
-      if (r.rec) r.rec.notes = notes;
+      if (r.rec) r.rec.notes = [...readLine(r.rec.read, before), ...notes];
       else if (notes.length) r.text += `\n${notes.map((n) => `-# ${n}`).join("\n")}`;
     }
     return r;
@@ -1735,6 +1747,8 @@ async function runOnce(cid, prompt, opts) {
   const wantIntro = PROGRESS_INTRO && !opts.noIntro;
   let firstWords = "";
   let toolSeen = false;
+  const noteReads = new Map(); // 기억 파일을 여는 도구 호출 → 파일 이름
+  const notesRead = new Set(); // 실제로 읽은 기억 파일
 
   const onLine = (line, c) => {
     let ev;
@@ -1756,11 +1770,15 @@ async function runOnce(cid, prompt, opts) {
           if (!toolSeen && wantIntro && firstWords) progress?.intro(firstWords);
           toolSeen = true;
           progress?.step(describeTool(b.name, b.input));
+          const file = b.name === "Read" && typeof b.input?.file_path === "string" ? path.resolve(WORKING_DIR, b.input.file_path) : "";
+          if (file && path.relative(memoryDir, path.dirname(file)) === "") noteReads.set(b.id, path.basename(file));
         } else if (b?.type === "text" && !ev.parent_tool_use_id) {
           if (!toolSeen) firstWords = b.text;
           progress?.say(b.text);
         }
       }
+    } else if (ev.type === "user" && Array.isArray(ev.message?.content)) {
+      for (const b of ev.message.content) if (b?.type === "tool_result" && !b.is_error && noteReads.has(b.tool_use_id)) notesRead.add(noteReads.get(b.tool_use_id));
     } else if (ev.type === "control_request") {
       onControl(ev, c).catch((e) => log.error(`승인 처리 중 오류: channel=${cid}`, e));
     } else if (ev.type === "control_cancel_request") {
@@ -1834,6 +1852,7 @@ async function runOnce(cid, prompt, opts) {
   }
 
   const rec = recordUsage(data, role);
+  rec.read = [...notesRead];
 
   if (resume && data.session_id) {
     const s = (sessions[cid] ??= {});

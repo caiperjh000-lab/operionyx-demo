@@ -314,6 +314,32 @@ test("기억 알림: 검토를 붙인 작업을 도중에 멈추면, 바뀐 기�
   assert.match(await ask("!기억"), /멈추기 전에 저장/);
 });
 
+test("기억 목록: 목차에 없어서 봇이 떠올리지 못할 수 있는 기억을 표시하고, 고치면 목차에 들어가 표시가 사라진다", async () => {
+  setNotes({ "a.md": "답변은 짧게", "b.md": "파일 이름은 영어로" }, "- [a](a.md) — 짧게\n");
+  const cid = "orphan";
+  const out = await ask("!기억", { cid });
+  assert.match(out, /\*\*1\.\*\* 답변은 짧게[^⚠]*\n\*\*2\.\*\* 파일 이름은 영어로.*⚠️ 목차에 없음/);
+  await ask("!기억 수정 2 파일 이름은 한글로", { cid });
+  assert.doesNotMatch(await ask("!기억", { cid }), /목차에 없음/);
+});
+
+test("읽은 기억: 일하면서 연 기억을 답변 아래에 알리고, 열지 못했거나 이번에 고친 것과 목차는 알리지 않는다", { skip }, async () => {
+  setNotes({ "a.md": "연결 오류는 토큰부터 확인\n\n**Why:** 이유", "b.md": "열지 못한 것", "c.md": "고칠 것" });
+  await ask("안녕", { steps: [say("네")] });
+  const use = (id, name) => ({ type: "tool_use", id, name: "Read", input: { file_path: file(name) } });
+  const done = (id, bad) => ({ type: "tool_result", tool_use_id: id, content: "x", ...(bad && { is_error: true }) });
+  const events = [
+    { type: "assistant", message: { content: [use("1", "a.md"), use("2", "b.md"), use("3", "c.md"), use("4", "MEMORY.md"), use("5", "a.md"), { ...use("6", "a.md"), input: { file_path: path.join(ws, "a.md") } }] } },
+    { type: "user", message: { content: [done("1"), done("2", true), done("3"), done("4"), done("5"), done("6")] } },
+  ];
+  // 고칠 것은 읽은 뒤에 바뀐다: 가짜 Claude는 답을 내기 전에 파일을 쓰므로, 여기서는 읽기 기록만 있고 내용이 달라진 상태가 된다
+  const out = await ask("또 먹통이야", { steps: [{ out: [...events, ...say("네").out], write: { [file("c.md")]: note("c", "고친 것") } }], stream: true });
+  assert.match(out, /🧠 읽은 기억: 연결 오류는 토큰부터 확인\n/);
+  assert.equal(out.split("읽은 기억").length, 2);
+  assert.doesNotMatch(out, /Why|열지 못한 것|읽은 기억: 고친 것/);
+  assert.doesNotMatch(await ask("고마워", { steps: [say("네")], stream: true }), /읽은 기억/);
+});
+
 test("기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다", { skip }, async () => {
   setNotes({ "a.md": "짐작한 곳의 기억" });
   const real = path.join(tmp, "real-memory");
