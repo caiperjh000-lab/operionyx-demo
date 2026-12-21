@@ -55,7 +55,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  UnlockGate, base32Decode, childEnv, countAlerts, forbiddenExtraArgs, gitLineEndingConfig, gitSafety, isLooseFile, redactSecrets, sandboxSettings,
+  isInside, UnlockGate, base32Decode, childEnv, countAlerts, forbiddenExtraArgs, gitLineEndingConfig, gitSafety, isLooseFile, redactSecrets, sandboxSettings,
   tightenFiles, unsafeGitConfig, workingDirProblems,
 } from "./security.js";
 import {
@@ -213,17 +213,38 @@ export function splitTools(tools) {
 }
 
 /**
- * 읽지 못하게 막은 파일(DENY_RULES의 'Read(./…)')을 git diff에서도 빼는 인자.
+ * 읽지 못하게 막은 파일(DENY_RULES의 Read 규칙)을 git diff에서도 빼는 인자.
  * 봇이 직접 만들어 넘기는 변경 내역에는 도구 금지 규칙이 통하지 않으므로, 여기서 빼지 않으면 비밀 파일의 내용이 넘어간다.
+ * 작업 폴더 전체를 막는 규칙이라 뺄 것을 가려낼 수 없으면 null (그때는 내용을 넘기지 않는다).
  */
-export const diffExcludes = (rules) => [
-  ":(top)",
-  ...splitTools(rules)
-    .map((r) => r.match(/^Read\(\.\/(.+)\)$/)?.[1])
-    .filter((p) => p && !p.split("/").includes(".."))
-    .map((p) => (p.startsWith("**/") ? `:(top,exclude,glob,icase)${p}` : `:(exclude,glob,icase)${p}`)),
-];
-const DIFF_EXCLUDES = diffExcludes(DENY_RULES);
+export function diffExcludes(rules) {
+  const out = ["."]; // 작업 폴더가 저장소의 일부이면 그 폴더의 변경만
+  for (const rule of splitTools(rules)) {
+    const m = rule.match(/^Read(?:\((.*)\))?$/);
+    if (!m) continue;
+    let p = (m[1] ?? "**").trim();
+    if (/^(~\/|\/\/)/.test(p)) {
+      // 전체 경로(//c/폴더, //home/폴더)나 홈 폴더(~/) 기준: 작업 폴더 안을 가리키는 부분만 남긴다
+      let full = p[0] === "~" ? `${os.homedir().replaceAll("\\", "/")}/${p.slice(2)}` : p.slice(1);
+      if (IS_WIN) full = full.replace(/^\/([A-Za-z])(?=\/|$)/, "$1:");
+      const parts = full.split("/");
+      const wild = parts.findIndex((x) => /[*?[]/.test(x));
+      const base = (wild < 0 ? parts : parts.slice(0, wild)).join("/");
+      if (!base || isInside(WORKING_DIR, base)) return null;
+      if (!isInside(base, WORKING_DIR)) continue;
+      const rel = path.relative(WORKING_DIR, base).replaceAll("\\", "/");
+      if (rel.startsWith("..")) return null;
+      p = [rel, ...(wild < 0 ? [] : parts.slice(wild))].join("/");
+    } else if (!p.includes("/")) {
+      p = `**/${p}`; // 이름만 적은 규칙은 모든 폴더에 적용된다
+    }
+    p = p.replace(/^\.?\/+/, "").replace(/\/{2,}/g, "/").replace(/\/$/, "");
+    if (p.split("/").includes("..")) continue; // 작업 폴더 밖
+    if (!p || /^\*+(\/\*+)*$/.test(p)) return null;
+    out.push(`:(exclude,glob,icase)${p}`, `:(exclude,glob,icase)${p}/**`);
+  }
+  return out;
+}
 
 /** 읽기 전용 역할의 도구 목록에 쓰기 수단이 섞여 있으면 시작을 거부. */
 function checkReadonly(name, tools) {
@@ -723,6 +744,10 @@ function resetSession(cid, all, save = saveJson) {
   save(SESSIONS_FILE, sessions);
   return Boolean(keep);
 }
+/** 봇을 끌 때: 작업이 끝나기를 기다리던 !초기화를 지금 한다 (끄고 나면 할 사람이 없다). */
+export function flushResets() {
+  for (const [cid, all] of resetLater) resetSession(cid, all, trySave);
+}
 /** 작업 하나가 끝났을 때의 뒷정리 (메시지로 시킨 작업과 예약 작업이 함께 쓴다) */
 function endTask(cid) {
   uis.delete(cid);
@@ -994,8 +1019,9 @@ export const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
 
 // ── 진행 상황 표시 · 채팅 승인 ────────────────────────
 /** 한 줄로 줄인다. 자르면 비밀값의 모양이 깨져 못 가리므로 먼저 가린다. */
-const oneLine = (v, n = 90) => {
-  const t = R(String(v ?? "")).replace(/\s+/g, " ").replace(/`/g, "'").trim();
+const oneLine = (v, n = 90) => rawLine(R(String(v ?? "")), n);
+const rawLine = (v, n) => {
+  const t = String(v ?? "").replace(/\s+/g, " ").replace(/`/g, "'").trim();
   return t.length <= n ? t : t.slice(0, n - 1) + "…";
 };
 
@@ -1164,7 +1190,9 @@ export function approvalText(tool, input = {}, timeoutSec = APPROVAL_TIMEOUT_SEC
   const i = input || {};
   const detail = tool === "Bash" && typeof i.command === "string" ? i.command : JSON.stringify(i, null, 1);
   if (!detail || detail.length > APPROVAL_MAX_CHARS) return null;
-  const why = tool === "Bash" && i.description ? `\n설명: ${oneLine(i.description, 200)}` : "";
+  // 설명에 비밀값이 있으면 자르지 않고 그대로 둔다: 부르는 쪽이 비밀값이 든 요청으로 보고 거부한다 (화면에는 올라가지 않는다)
+  const about = rawLine(i.description, Infinity);
+  const why = tool === "Bash" && about ? `\n설명: ${R(about) === about ? rawLine(about, 200) : about}` : "";
   const wait = timeoutSec >= 60 ? `${Math.round(timeoutSec / 60)}분` : `${timeoutSec}초`;
   const fence = "`".repeat(3);
   return (
@@ -1259,6 +1287,20 @@ const INTRO_MARK = { owner: "🧭", reviewer: "🔍 **리뷰어**:", arbiter: "�
  * resume=false → 새 세션으로 실행하고 저장하지 않음 (검토·예약용)
  */
 export async function runClaude(cid, prompt, opts = {}) {
+  // 사용량은 끝날 때 적으므로, 다른 채널에서 지금 돌고 있거나 뒷정리하는 것도 함께 센다
+  if (DAILY_RUN_LIMIT && !stopping && !cancelled.has(cid) && runsToday() + inFlight >= DAILY_RUN_LIMIT) {
+    return { text: `🚫 오늘 실행 한도(${DAILY_RUN_LIMIT}회)에 도달했어요.`, ok: false, rec: null };
+  }
+  inFlight += 1;
+  try {
+    return await runOnce(cid, prompt, opts);
+  } finally {
+    inFlight -= 1;
+  }
+}
+let inFlight = 0; // 시작해서 아직 사용량을 적지 않은 실행의 수
+
+async function runOnce(cid, prompt, opts) {
   const {
     resume = true,
     tools = ALLOWED_TOOLS,
@@ -1276,10 +1318,6 @@ export async function runClaude(cid, prompt, opts = {}) {
   if (stopping || cancelled.has(cid)) {
     cancelled.delete(cid);
     return { text: "🛑 중단됨", ok: false, rec: null, cancelled: true };
-  }
-  // 기록은 끝날 때 하므로, 다른 채널에서 지금 돌고 있는 것도 함께 센다
-  if (DAILY_RUN_LIMIT && runsToday() + running.size >= DAILY_RUN_LIMIT) {
-    return { text: `🚫 오늘 실행 한도(${DAILY_RUN_LIMIT}회)에 도달했어요.`, ok: false, rec: null };
   }
 
   const sess = resume ? sessions[cid] || {} : {};
@@ -1490,11 +1528,11 @@ export async function runClaude(cid, prompt, opts = {}) {
     delete sessions[cid];
     if (sess.note) sessions[cid] = noteFields(sess); // 전할 메모는 잃지 않게
     saveJson(SESSIONS_FILE, sessions);
-    return runClaude(cid, prompt, { ...opts, retried: true });
+    return runOnce(cid, prompt, { ...opts, retried: true });
   }
 
   if (code !== 0 && (stream ? !resultEv : !stdout.trim())) {
-    return { text: `❌ 실행 실패 (code ${code})\n\`\`\`${stderr.slice(-1500)}\`\`\``, ok: false, rec: null };
+    return { text: `❌ 실행 실패 (code ${code})\n\`\`\`${R(stderr).slice(-1500)}\`\`\``, ok: false, rec: null };
   }
 
   let data;
@@ -1827,7 +1865,7 @@ ${ruling}
 ${check}
 `;
 
-const verifyPrompt = ({ ruling, report, changes }) => `너는 중재자다. 네가 내린 FIX 판정을 오너가 제대로 반영했는지 확인한다.
+const verifyPrompt = ({ ruling, report, changes, answerOnly }) => `너는 중재자다. 네가 내린 FIX 판정을 오너가 제대로 반영했는지 확인한다.
 읽기 전용 권한만 있으니 파일을 수정하려 하지 마라.
 
 [네가 내린 판정]
@@ -1839,8 +1877,11 @@ ${report}
 [변경 내역]
 ${changes}
 
-판정의 '반드시 고쳐야 할 항목' 하나하나가 실제 파일에 반영됐는지 확인해라.
-오너의 보고만 믿지 말고 파일을 직접 열어 봐라. 새로운 지적은 추가하지 마라.
+${
+  answerOnly
+    ? "판정의 '반드시 고쳐야 할 항목' 하나하나가 위의 고친 답변에 반영됐는지 확인해라.\n파일은 바뀌지 않는 것이 정상이다. 답변의 내용이 맞는지는 실제 파일을 열어 확인해라. 새로운 지적은 추가하지 마라."
+    : "판정의 '반드시 고쳐야 할 항목' 하나하나가 실제 파일에 반영됐는지 확인해라.\n오너의 보고만 믿지 말고 파일을 직접 열어 봐라. 새로운 지적은 추가하지 마라."
+}
 
 답변 형식:
 - 항목마다 '반영됨' 또는 '반영 안 됨'과 근거 한 줄
@@ -1870,11 +1911,12 @@ function lastMatch(text, re) {
   const all = [...text.matchAll(re)];
   return all.length ? all[all.length - 1][1] : "UNKNOWN";
 }
-// 판정은 줄의 맨 앞에 쓴 것만 본다 (굵은 글씨 같은 꾸밈은 허용). 문장 속에 인용한 문구를 판정으로 알아들으면 안 끝난 일을 '완료'로 알린다.
-export const verdict = (text) => lastMatch(text, /^[ \t*_>#-]*VERDICT:[ \t*]*(APPROVED|CHANGES_REQUESTED)(?=[\s*_.,(]|$)/gm);
-export const rulingOf = (text) => lastMatch(text, /^[ \t*_>#-]*RULING:[ \t*]*(ACCEPT|FIX|ESCALATE)(?=[\s*_.,(]|$)/gm);
-export const checkOf = (text) => lastMatch(text, /^[ \t*_>#-]*CHECK:[ \t*]*(NOT_DONE|DONE)(?=[\s*_.,(]|$)/gm);
-export const progressOf = (text) => lastMatch(text, /^[ \t*_>#-]*PROGRESS:[ \t*]*(YES|NO)(?=[\s*_.,(]|$)/gm);
+// 판정은 줄의 맨 앞에 쓴 것만 본다 (굵은 글씨 같은 꾸밈과 뒤의 덧붙인 말은 허용, 인용 표시 '>'가 붙은 줄은 제외). 문장 속에 인용한 문구를 판정으로 알아들으면 안 끝난 일을 '완료'로 알린다.
+const ruleLine = (key, words) => new RegExp(`^[ \\t*_#\`-]*${key}:[ \\t*_\`]*(${words})[*_\`.,]*(?=[ \\t(]|\\r?$)`, "gm");
+export const verdict = (text) => lastMatch(text, ruleLine("VERDICT", "APPROVED|CHANGES_REQUESTED"));
+export const rulingOf = (text) => lastMatch(text, ruleLine("RULING", "ACCEPT|FIX|ESCALATE"));
+export const checkOf = (text) => lastMatch(text, ruleLine("CHECK", "NOT_DONE|DONE"));
+export const progressOf = (text) => lastMatch(text, ruleLine("PROGRESS", "YES|NO"));
 
 // 판정을 사람이 읽는 말과 카드 색으로: [표시할 말, 색]
 const VERDICT_VIEW = { APPROVED: ["✅ 승인", "ok"], CHANGES_REQUESTED: ["✏️ 수정 요청", "warn"], UNKNOWN: ["❔ 판정 없음", "muted"] };
@@ -2005,7 +2047,8 @@ async function gitChangesText() {
   if (status.code !== 0) {
     return "(git 저장소가 아니라 변경 내역을 줄 수 없다. 관련 파일을 직접 열어 확인해라.)";
   }
-  const diff = await git("diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", ...DIFF_EXCLUDES);
+  const paths = diffExcludes(DENY_RULES);
+  const diff = paths ? await git("diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", ...paths) : { code: -1 };
   let text =
     "$ git status --porcelain\n" + (status.out || "(변경 없음)\n") +
     "\n$ git diff HEAD (비밀 파일은 내용을 뺌)\n" +
@@ -2075,7 +2118,7 @@ async function verifyFinalFix(cid, ruling, fix, snap, post, textOnly) {
 
   const res = await runReadonly(
     cid,
-    verifyPrompt({ ruling: clip(ruling), report: clip(fix.text), changes: same ? TEXT_ONLY_CHANGES : await gitChangesText() }),
+    verifyPrompt({ ruling: clip(ruling), report: clip(fix.text), changes: same ? TEXT_ONLY_CHANGES : await gitChangesText(), answerOnly: same }),
     { tools: ARBITER_TOOLS, model: ARBITER_MODEL, maxTurns: ARBITER_MAX_TURNS, role: "verify" },
   );
   if (res.cancelled) return { state: "stop", cancelled: true };
@@ -2589,7 +2632,7 @@ export function handleScheduleCmd(cid, authorId, arg) {
   const s = { id, channel_id: cid, days: parsed.days, time: parsed.time, prompt: parsed.prompt, created_by: authorId };
   schedules.push(s);
   saveJson(SCHEDULES_FILE, schedules);
-  log.info(`예약 추가: ${JSON.stringify(s)}`);
+  log.info(`예약 추가: ${JSON.stringify({ ...s, prompt: R(s.prompt) })}`);
   return `✅ 예약했어요: ${describe(s)} (${TIMEZONE})`;
 }
 
@@ -3431,6 +3474,7 @@ export async function handleMessage(msg) {
       // 차례를 기다리는 사이에 !잠금이 있었다. 도용한 사람이 줄 세워 둔 작업일 수 있으므로 시작하지 않는다.
       log.warn(`잠근 뒤라 기다리던 작업을 시작하지 않음: user=${msg.authorId} channel=${cid}`);
       await msg.reply("🔒 기다리는 사이에 봇이 잠겨서 이 작업은 시작하지 않았어요. 잠금을 푼 뒤 다시 보내 주세요.").catch(() => {});
+      endTask(cid); // 답을 올리는 사이에 받은 중단 표시가 다음 작업으로 넘어가지 않게
       return;
     }
     const stopTyping = msg.typing();
@@ -3541,6 +3585,7 @@ async function runScheduledLocked(s, cid, send, typing, status, mine, sendAs) {
     if (schedulesPaused) {
       // 차례를 기다리는 사이에 !잠금으로 예약 작업이 멈췄다
       log.warn(`예약 건너뜀: #${s.id} channel=${cid} (기다리는 사이에 잠금으로 예약 작업이 멈춤)`);
+      endTask(cid);
       return;
     }
     mine.id = s.id;
@@ -3992,7 +4037,7 @@ async function start() {
     if (closing) return;
     closing = true;
     setStopping(); // 하던 작업을 멈춘 자리에, 같은 채널에서 기다리던 작업이 새로 시작되지 않게
-    setTimeout(() => process.exit(0), 10_000).unref(); // 어떤 경우에도 10초 안에는 끈다
+    setTimeout(() => (flushResets(), process.exit(0)), 10_000).unref(); // 어떤 경우에도 10초 안에는 끈다
     log.info(`종료 신호(${sig}): ${running.size ? `하던 작업 ${running.size}개를 멈추고 ` : ""}봇을 끕니다.`);
     try {
       const stopped = await stopAllRuns();
@@ -4005,6 +4050,7 @@ async function start() {
     } catch (e) {
       log.error("종료 처리 중 오류", e);
     }
+    flushResets();
     process.exit(0);
   };
   for (const sig of shutdownSignals()) process.on(sig, () => shutdown(sig));

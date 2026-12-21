@@ -31,7 +31,7 @@ Object.assign(process.env, {
   PROGRESS_REPORT_SEC: "0",
   APPROVALS: "false",
   SANDBOX: "false",
-  DAILY_RUN_LIMIT: "0",
+  DAILY_RUN_LIMIT: "1000",
   ALLOWED_TOOLS: "Read,Edit,Write,Glob,Grep",
 });
 delete process.env.TOTP_SECRET;
@@ -126,5 +126,38 @@ test("대화 이어 가기: 일을 하지 않았다는 것이 확실하지 않�
     const r = await ask([step, { out: [result("두 번째 실행", "new")] }], { stream });
     assert.deepEqual(r.calls, ["old"], name);
     assert.doesNotMatch(r.posts, /두 번째 실행/, name);
+  }
+});
+
+test("하루 실행 한도: 작업이 끝나 뒷정리를 하는 동안에도 그 작업을 센다", { skip }, async () => {
+  await ask([{ out: [result("네", "old")] }], { stream: false });
+  const day = Object.keys(bot.usage).at(-1);
+  const before = bot.usage[day].runs;
+  bot.usage[day].runs = 999; // 한 번 남음
+  fs.rmSync(callsFile, { force: true });
+  const words = { type: "assistant", message: { content: [{ type: "text", text: "파일을 보겠습니다" }] } };
+  fs.writeFileSync(stepsFile, JSON.stringify([{ out: [words, toolUse, result("하나", "a")] }, { out: [result("둘", "b")] }]));
+  const posts = [];
+  const send = (channelId, onPost) => {
+    const push = async (t) => {
+      posts.push(String(t));
+      await onPost?.(String(t));
+    };
+    return bot.handleMessage({ text: "해줘", channelId, authorId: "1", attachments: [], reply: push, send: push, typing: () => () => {}, status: async () => ({ edit: async () => {}, remove: async () => {} }) });
+  };
+  try {
+    let tried = false;
+    // 첫 마디를 올리는 동안 Claude는 이미 끝났고, 봇은 첫 마디가 올라가기를 기다렸다가 사용량을 적는다
+    await send("limit-a", async (t) => {
+      if (tried || !t.includes("보겠습니다")) return;
+      tried = true;
+      for (const end = Date.now() + 15_000; bot.running.size && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+      await send("limit-b");
+    });
+    assert.equal(tried, true);
+    assert.equal(fs.readFileSync(callsFile, "utf8").trim().split("\n").length, 1);
+    assert.match(posts.join("\n"), /오늘 실행 한도/);
+  } finally {
+    bot.usage[day].runs = before;
   }
 });

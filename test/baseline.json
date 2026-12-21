@@ -369,7 +369,12 @@
         "test/feature-promises.test.js › 비밀값 가리기: 요청과 예약에 적은 키가 기록 파일(audit.log)에 그대로 남지 않는다",
         "test/feature-promises.test.js › 비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다",
         "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다",
-        "test/feature-promises.test.js › 보안 점검: 허용되지 않은 사람이 쓴 슬래시 명령도 센다"
+        "test/feature-promises.test.js › 보안 점검: 허용되지 않은 사람이 쓴 슬래시 명령도 센다",
+        "test/session-retry.test.js › 하루 실행 한도: 작업이 끝나 뒷정리를 하는 동안에도 그 작업을 센다",
+        "test/stop-during.test.js › 초기화: 작업하는 도중에 !초기화하고 봇을 꺼도, 저장된 대화가 남지 않는다",
+        "test/feature-promises.test.js › 승인 요청: 설명에 든 비밀값도 가리지 않고 넘겨, 비밀값이 든 요청으로 보고 거부하게 한다",
+        "test/feature-promises.test.js › 검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다",
+        "test/lock-queue.test.js › 잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다"
       ]
     }
   ],
@@ -540,7 +545,12 @@
         "test/feature-promises.test.js › 하루 실행 한도: 두 채널에서 동시에 시켜도 한도를 넘겨 실행하지 않는다",
         "test/feature-promises.test.js › 비밀값 가리기: 요청과 예약에 적은 키가 기록 파일(audit.log)에 그대로 남지 않는다",
         "test/feature-promises.test.js › 비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다",
-        "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다"
+        "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다",
+        "test/session-retry.test.js › 하루 실행 한도: 작업이 끝나 뒷정리를 하는 동안에도 그 작업을 센다",
+        "test/stop-during.test.js › 초기화: 작업하는 도중에 !초기화하고 봇을 꺼도, 저장된 대화가 남지 않는다",
+        "test/feature-promises.test.js › 승인 요청: 설명에 든 비밀값도 가리지 않고 넘겨, 비밀값이 든 요청으로 보고 거부하게 한다",
+        "test/feature-promises.test.js › 검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다",
+        "test/lock-queue.test.js › 잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
@@ -585,7 +595,9 @@
         "test/feature-promises.test.js › 하루 실행 한도: 두 채널에서 동시에 시켜도 한도를 넘겨 실행하지 않는다",
         "test/feature-promises.test.js › 비밀값 가리기: 요청과 예약에 적은 키가 기록 파일(audit.log)에 그대로 남지 않는다",
         "test/feature-promises.test.js › 비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다",
-        "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다"
+        "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다",
+        "test/feature-promises.test.js › 승인 요청: 설명에 든 비밀값도 가리지 않고 넘겨, 비밀값이 든 요청으로 보고 거부하게 한다",
+        "test/feature-promises.test.js › 검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",

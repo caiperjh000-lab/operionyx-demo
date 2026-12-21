@@ -118,3 +118,18 @@ test("초기화: 작업하는 도중에 !초기화하면, 작업이 끝난 뒤 �
   await ch.send("다음 일 해줘");
   assert.deepEqual(fs.readFileSync(callsFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)), [null, null]);
 });
+
+test("초기화: 작업하는 도중에 !초기화하고 봇을 꺼도, 저장된 대화가 남지 않는다", { skip }, async () => {
+  const saved = () => JSON.parse(fs.readFileSync(path.join(tmp, "state", "sessions.json"), "utf8"));
+  const ch = channel([say("작업함", "old")]);
+  let atExit = null;
+  ch.onPost = async (t) => {
+    if (!t.includes("작업함")) return;
+    await ch.send("!초기화");
+    bot.flushResets(); // 봇이 꺼질 때 하는 일
+    atExit = saved();
+  };
+  await ch.send("파일 고쳐줘");
+  assert.ok(atExit, "결과를 올리는 사이에 초기화했음");
+  assert.equal(atExit[ch.cid], undefined);
+});

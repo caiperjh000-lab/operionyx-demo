@@ -1,0 +1,62 @@
+// 차례를 기다리다가 잠겨서 시작하지 않은 작업이, 중단 표시를 남겨 다음 작업을 멈추지 않는지 확인한다.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { base32Encode, totpAt, totpCounter } from "../security.js";
+import { fakeClaudeBin } from "../tools/fake-bin.mjs";
+
+const FAKE = fakeClaudeBin("fake-claude-session.cjs");
+const skip = FAKE ? false : "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)";
+const SECRET = base32Encode(Buffer.from("lock-queue-test-key"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bot-lock-queue-"));
+const ws = path.join(tmp, "ws");
+const stepsFile = path.join(tmp, "steps.json");
+fs.mkdirSync(ws);
+Object.assign(process.env, {
+  DISCORD_BOT_TOKEN: "test-token",
+  ALLOWED_USER_IDS: "1",
+  CLAUDE_BIN: FAKE || process.execPath,
+  STATE_DIR: path.join(tmp, "state"),
+  WORKING_DIR: ws,
+  FAKE_STEPS: stepsFile,
+  FAKE_CALLS: path.join(tmp, "calls.jsonl"),
+  FAKE_GO: path.join(tmp, "go"),
+  TOTP_SECRET: SECRET,
+  PERSONAS: "false",
+  PROGRESS: "false",
+  APPROVALS: "false",
+  SANDBOX: "false",
+  DAILY_RUN_LIMIT: "0",
+});
+const bot = skip ? null : await import("../bot.js");
+
+test("잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다", { skip }, async () => {
+  const done = (text) => ({ out: [{ type: "result", subtype: "success", is_error: false, result: text, session_id: "s", num_turns: 1, usage: {} }] });
+  fs.writeFileSync(stepsFile, JSON.stringify([{ ...done("하나"), wait: true }, done("작업함")]));
+  const base = totpCounter();
+  const say = async (text, onPost) => {
+    const out = [];
+    const push = async (t) => {
+      out.push(String(t));
+      await onPost?.(String(t));
+    };
+    await bot.handleMessage({ text, channelId: "q", authorId: "1", attachments: [], reply: push, send: push, typing: () => () => {} });
+    return out.join("\n");
+  };
+  await say(`!잠금해제 ${totpAt(SECRET, base - 1)}`);
+  const first = say("하나");
+  for (const end = Date.now() + 15_000; !bot.running.size && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  let again = false;
+  const queued = say("둘", async (t) => {
+    if (!/잠겨서/.test(t)) return;
+    again = true;
+    await say("!잠금");
+  });
+  await say("!잠금");
+  await Promise.all([first, queued]);
+  assert.equal(again, true, "거절하는 답을 올리는 사이에 다시 잠갔음");
+  await say(`!잠금해제 ${totpAt(SECRET, base)}`);
+  assert.match(await say("셋"), /작업함/);
+});

@@ -109,7 +109,9 @@ test("검토: 문장 속에 인용한 판정 문구는 판정으로 보지 않�
   assert.equal(bot.verdict("전에는 VERDICT: APPROVED였어요.\nVERDICT: CHANGES_REQUESTED"), "CHANGES_REQUESTED");
   assert.equal(bot.rulingOf("RULING: ACCEPT라고 하려 했어요"), "UNKNOWN");
   assert.equal(bot.checkOf("답을 `CHECK: DONE`으로 쓰라고 했어요"), "UNKNOWN");
-  for (const t of ["좋아요\n**VERDICT: APPROVED**", "좋아요\n  VERDICT: APPROVED ", "좋아요\nVERDICT: APPROVED (작은 제안만 있음)", "좋아요\r\nVERDICT: APPROVED\r\n"]) assert.equal(bot.verdict(t), "APPROVED", t);
+  assert.equal(bot.checkOf("CHECK: DONE_PARTIAL"), "UNKNOWN");
+  assert.equal(bot.verdict("> VERDICT: APPROVED\n앞선 검토를 옮겨 적은 것이에요."), "UNKNOWN");
+  for (const t of ["좋아요\n**VERDICT: APPROVED**", "좋아요\n  VERDICT: APPROVED ", "좋아요\nVERDICT: APPROVED (작은 제안만 있음)", "좋아요\r\nVERDICT: APPROVED\r\n", "좋아요\n`VERDICT: APPROVED`", "좋아요\n**VERDICT:** APPROVED"]) assert.equal(bot.verdict(t), "APPROVED", t);
 });
 
 test("검토: 요청이 길어도 첨부한 이미지의 위치는 리뷰어에게 넘긴다", { skip }, async () => {
@@ -162,6 +164,8 @@ test("비밀값 가리기: 요청과 예약에 적은 키가 기록 파일(audit
   const log = fs.readFileSync(path.join(state, "audit.log"), "utf8");
   assert.match(log, /이 키로 접속해줘/, "요청은 기록함");
   assert.doesNotMatch(log, /ghp_/);
+  bot.handleScheduleCmd("promise-log", "1", `09:00 접속\n${KEY}`); // 줄바꿈 바로 뒤에 적은 키
+  assert.doesNotMatch(fs.readFileSync(path.join(state, "audit.log"), "utf8"), /ghp_/);
 });
 
 test("비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다", { skip }, async () => {
@@ -172,6 +176,27 @@ test("비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이
   fs.writeFileSync(stepsFile, JSON.stringify([say("네")]));
   await bot.runScheduled({ id: 9, channel_id: "sched-cut", prompt: `${"x".repeat(85)} ${KEY}`, created_by: "1" }, async (t) => void posts.push(String(t)));
   assert.doesNotMatch(posts.join("\n"), /ghp_/);
+  const failed = await ask("해줘", [{ stderr: `${KEY} ${"x".repeat(1480)}`, exit: 3 }]); // 오류 출력은 뒤쪽 1500자만 올린다
+  assert.match(failed.all, /실행 실패/);
+  assert.doesNotMatch(failed.all, /A1b2A1b2/);
+});
+
+test("승인 요청: 설명에 든 비밀값도 가리지 않고 넘겨, 비밀값이 든 요청으로 보고 거부하게 한다", { skip }, () => {
+  assert.match(bot.approvalText("Bash", { command: "curl example.com", description: `키 ${KEY}` }), /ghp_/);
+  assert.ok(bot.approvalText("Bash", { command: "curl example.com", description: `${"x".repeat(180)} ${KEY}` }).includes(KEY), "잘린 채로 보여 주지 않음");
+});
+
+test("검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다", { skip }, () => {
+  const inside = ws.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
+  const ex = (rule) => bot.diffExcludes(rule)?.map((p) => p.replace(/^:\(.*?\)/, ""));
+  assert.deepEqual(ex("Edit(./a.txt),Bash(rm *)"), ["."], "읽기 금지가 아닌 규칙은 상관없음");
+  assert.ok(ex("Read(./secrets/**)").includes("secrets/**"));
+  assert.ok(ex("Read(secrets/a.txt)").includes("secrets/a.txt"), "./ 없이 적은 규칙");
+  assert.ok(ex("Read(*.key)").includes("**/*.key"), "이름만 적은 규칙은 모든 폴더에");
+  assert.ok(ex("Read(.//x/a.txt)").includes("x/a.txt"));
+  assert.ok(ex(`Read(/${inside}/x/a.txt)`).includes("x/a.txt"), "작업 폴더 안을 가리키는 전체 경로");
+  assert.deepEqual(ex("Read(~/.ssh/**),Read(../other/**)"), ["."], "작업 폴더 밖을 가리키는 규칙");
+  for (const all of ["Read", "Read(*)", "Read(**)", "Read(./**)", "Read(//**)"]) assert.equal(bot.diffExcludes(all), null, all);
 });
 
 test("첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다", { skip }, () => {
