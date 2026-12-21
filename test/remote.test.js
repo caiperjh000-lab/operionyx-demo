@@ -188,3 +188,23 @@ test("원격 명령이 '-'로 시작하면 받지 않는다 (ssh가 자기 옵�
   for (const c of ["LD_PRELOAD=/tmp/x.so ssh me@100.101.102.103 'uptime'", "A=1 B=2 scp a me@h:b", "cd x && FOO=1 ssh h y"]) assert.equal(mentionsRemote(c), true, c);
   assert.equal(mentionsRemote("FOO=ssh echo hi"), false);
 });
+
+test("윈도우에서 쓰는 꼴의 원격 접속도 알아본다 (ssh.exe, 역슬래시 경로, 따옴표로 감싼 경로)", async () => {
+  const { mentionsRemote } = await import("../remote.js");
+  for (const c of [
+    "ssh.exe me@10.0.0.5 uptime",
+    "SSH.EXE me@10.0.0.5 uptime",
+    "/c/Windows/System32/OpenSSH/ssh.exe me@10.0.0.5 uptime",
+    "C:\\Windows\\System32\\OpenSSH\\ssh.exe me@10.0.0.5 uptime",
+    '"/c/Program Files/Git/usr/bin/ssh.exe" me@10.0.0.5 uptime',
+    "'ssh' me@10.0.0.5 uptime",
+    "cd /tmp && scp.exe a me@10.0.0.5:b",
+    "cmd /c ssh me@10.0.0.5 uptime",
+    "cmd.exe //c \"ssh me@10.0.0.5 uptime\"",
+    "powershell -NoProfile -Command ssh me@10.0.0.5 uptime",
+  ]) {
+    assert.equal(mentionsRemote(c), true, c);
+    assert.equal(checkSsh(c, hosts).ok, false, c);
+  }
+  for (const c of ["where ssh.exe", "ls 'my ssh'", "cat docs/ssh.example", "echo 'ssh'"]) assert.equal(mentionsRemote(c), false, c);
+});

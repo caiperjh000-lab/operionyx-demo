@@ -106,3 +106,16 @@ test("긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 �
   assert.match(bot.sessions[cid].note, /가운데 [\d,]+자 생략/);
   assert.ok(bot.sessions[cid].note.isWellFormed());
 });
+
+test("긴 검토 의견: 3,000자를 넘어도 오너·리뷰어·중재자에게 마지막 지적까지 그대로 넘긴다", { skip }, async () => {
+  const review = (n) => `1. 첫 지적 ${n}\n${"근거 설명. ".repeat(600)}\n9. 마지막 지적 ${n}: 탈퇴한 회원이 빠지지 않았어요.`;
+  const inputs = await ask(
+    "!검토 이 구조를 분석해줘",
+    [say("설명 1"), say(`${review(1)}\nPROGRESS: YES\nVERDICT: CHANGES_REQUESTED`), say("설명 2"), say(`${review(2)}\n${CR}`), say("RULING: ACCEPT")],
+    "long-6",
+  );
+  assert.equal(inputs.length, 5);
+  assert.ok(inputs[2].includes(review(1)), "오너가 고칠 때");
+  assert.ok(inputs[3].includes(review(1)), "리뷰어가 앞선 지적을 다시 확인할 때");
+  assert.ok(inputs[4].includes(review(2)), "중재자가 판정할 때");
+});

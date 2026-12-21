@@ -31,7 +31,7 @@
 
 | 프로그램 | 필요한 버전 | 도우미가 설치하는 방법 |
 |---|---|---|
-| Git | 아무 버전 | Windows: winget · Linux: apt 등 배포판의 설치 도구 |
+| Git | 아무 버전 | Windows: winget · Linux: apt 등 배포판의 설치 도구 · macOS: 도우미가 설치하지 않고, 개발자 도구를 설치하라고 안내 |
 | Node.js | Node.js 20.12 이상 | Windows: winget (LTS 버전) · Linux·macOS: nvm (내 계정에만 설치) |
 | Claude Code | 2.1.259 이상 | 공식 설치 프로그램 (내 계정에만 설치) |
 
@@ -91,7 +91,7 @@ curl -fsSL https://raw.githubusercontent.com/caiperjh000-lab/claude-discord-bot/
 
 | 하는 일 | 물어보는 것 |
 |---|---|
-| Git 확인 | 없으면 "Git을 설치할까요?" |
+| Git 확인 | 없으면 "Git을 설치할까요?" (macOS에서는 묻지 않고 설치 방법을 안내한 뒤 멈춤) |
 | 봇 내려받기 | (묻지 않음) |
 | Node.js 확인 | 없거나 오래됐으면 "Node.js를 설치할까요?" |
 | Claude Code 확인 | 없으면 "Claude Code를 설치할까요?" |
@@ -158,7 +158,7 @@ curl -fsSL https://raw.githubusercontent.com/caiperjh000-lab/claude-discord-bot/
 
 - 자동 시작은 systemd 사용자 서비스 `claude-discord-bot`으로 등록됩니다. 오류로 꺼지면 30초 뒤 다시 켭니다.
 - 자동 시작을 등록하면 로그인하지 않아도(재부팅 직후, ssh를 끊은 뒤에도) 봇이 돕니다. 등록할 때 "로그인해 있는 동안에만 돕니다"라고 나오면 안내된 `sudo loginctl enable-linger 사용자이름`을 한 번 실행하세요.
-- systemd를 쓸 수 없는 곳(macOS, 도커, WSL1 등)에서는 자동 시작 대신 `./manage.sh start`로 켭니다. 재시동한 뒤에는 다시 켜야 하고, Linux라면 안내되는 cron 한 줄로 자동 시작을 대신할 수 있습니다.
+- systemd를 쓸 수 없는 곳(macOS, 도커, WSL1 등)에서는 자동 시작 대신 `./manage.sh start`로 켭니다. 재시동한 뒤에는 다시 켜야 하고, Linux라면 cron으로 자동 시작을 대신할 수 있습니다 (`./manage.sh install`을 하면 넣을 한 줄을 알려줍니다).
 - 자동 시작은 내 터미널의 PATH를 그대로 적어 두므로, nvm으로 설치한 Node.js나 `~/.local/bin`의 `claude`도 찾습니다. Node.js를 다른 버전으로 바꿨으면 `./manage.sh install`을 다시 하세요.
 - 지금 터미널에서 보면서 켜려면 `./manage.sh foreground`를 씁니다. `Ctrl+C`로 끄면 하던 Claude 작업도 함께 멈춥니다.
 - "실행 권한이 없다"고 나오면 `bash manage.sh`로 부르세요.

@@ -439,7 +439,7 @@ setup_main() {
 }
 
 update_main() {
-  local before after
+  local before after resumed pending
   title '==== 업데이트 ===='
   say "봇 폴더: $BOT_DIR"
   if ! have_git; then
@@ -461,7 +461,16 @@ update_main() {
     return 1
   fi
   after=$(git -C "$BOT_DIR" rev-parse HEAD 2>/dev/null)
-  if [ "$before" = "$after" ]; then
+  # 받은 뒤 패키지를 맞추고 봇을 다시 켜기 전에 끊기면, 다음에는 "이미 최신"이라 봇이 옛 코드로 계속 돈다.
+  # 그래서 다 끝날 때까지 받은 버전을 파일에 적어 두고(끝나면 비운다), 적혀 있으면 이어서 한다.
+  resumed=''
+  pending="$(git -C "$BOT_DIR" rev-parse --absolute-git-dir)/claude-bot-update"
+  if [ "$before" != "$after" ]; then
+    printf '%s\n' "$after" >"$pending"
+  elif [ -n "$after" ] && [ "$(cat "$pending" 2>/dev/null)" = "$after" ]; then
+    resumed=1
+  fi
+  if [ "$before" = "$after" ] && [ -z "$resumed" ]; then
     ok '✓ 이미 최신 버전입니다.'
     # 전에 패키지 설치가 중간에 실패했으면 여기서 다시 맞춘다
     if ! packages_current; then
@@ -471,23 +480,32 @@ update_main() {
     return 0
   fi
   say ''
-  say '바뀐 내용:'
-  git -C "$BOT_DIR" log --oneline --no-decorate "$before..$after" | head -n 15
+  if [ -n "$resumed" ]; then
+    say '전에 받다가 멈춘 업데이트를 이어서 합니다.'
+  else
+    say '바뀐 내용:'
+    git -C "$BOT_DIR" log --oneline --no-decorate "$before..$after" | head -n 15
+  fi
   say ''
   ensure_node || return 1
   ensure_packages force || return 1
   if [ "${CLAUDE_BOT_NO_START:-}" = 1 ]; then
+    : >"$pending"
     ok '✓ 새 버전을 받았습니다 (CLAUDE_BOT_NO_START=1 이라 봇은 건드리지 않습니다).'
     return 0
   fi
   if ! have pgrep || ! have ps; then
+    : >"$pending"
     ok '✓ 새 버전을 받았습니다. 봇이 켜져 있었다면 다시 켜야 적용됩니다.'
     return 0
   fi
   if is_running; then
     say '새 버전을 적용하려고 봇을 다시 켭니다.'
-    stop_bot && start_bot
+    stop_bot || return 1 # 끄지 못했으면 옛 코드로 돌고 있다. 적어 둔 것을 비우지 않아서 다음에 이어서 한다
+    : >"$pending"
+    start_bot
   else
+    : >"$pending"
     ok '✓ 새 버전을 받았습니다. 봇은 꺼져 있습니다 (./manage.sh start 로 켜세요).'
   fi
 }

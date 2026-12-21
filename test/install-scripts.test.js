@@ -675,3 +675,29 @@ test("한 줄 설치(윈도우): 'irm … | iex' 한 줄이 도우미를 받아 
 test.after(() => {
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
+
+test("업데이트(윈도우): 새 버전을 받은 뒤 도중에 실패했으면, 다시 할 때 '이미 최신'이라 하고 끝내지 않고 이어서 한다", { skip, timeout: 600_000 }, () => {
+  const up = makeUpstream("저장소 끊김");
+  const dir = path.join(tmp, "받은 폴더 끊김");
+  git(tmp, "clone", "-q", up, dir);
+  const run = () => manage(dir, "update");
+  assert.equal(run().status, 0);
+
+  // 새 버전의 package.json이 깨져 있어서 패키지 설치가 실패한다 (인터넷이 끊긴 것처럼)
+  const pkg = path.join(up, "package.json");
+  const good = fs.readFileSync(pkg, "utf8");
+  fs.writeFileSync(pkg, good.replace("{", '{ "dependencies": { "discord.js": "file:./없는-폴더/없는-파일.tgz" },'));
+  git(up, "commit", "-q", "-am", "둘째 버전");
+  let r = run();
+  assert.equal(r.status, 1, r.out);
+
+  // 받아 둔 새 버전은 그대로인데 이번에는 설치가 된다
+  fs.writeFileSync(path.join(dir, "package.json"), good);
+  r = run();
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /전에 받다가 멈춘 업데이트를 이어서 합니다/);
+  assert.match(r.out, /✓ 새 버전을 받았습니다/, "봇을 다시 켜는 데까지 간다");
+  r = run();
+  assert.match(r.out, /✓ 이미 최신 버전입니다\./, "끝까지 했으면 다음에는 이미 최신");
+  assert.doesNotMatch(r.out, /이어서 합니다/);
+});

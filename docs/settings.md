@@ -60,7 +60,7 @@
 - 마지막에 요약을 보여주고 저장할지 묻습니다. 그 전에 그만두면(`Ctrl+C`) 아무것도 바뀌지 않습니다.
 - 봇이 아직 어느 서버에도 들어가 있지 않으면, 저장한 뒤에 **봇을 내 서버에 초대하는 주소**를 알려줍니다.
 - 작업 폴더가 git 저장소가 아니면 저장소로 만들어 줍니다 (파일이 이미 들어 있는 폴더면 먼저 물어봅니다). 검토 기능이 바뀐 곳을 git으로 알아보기 때문입니다.
-- 토큰과 잠금 비밀값은 화면에 다시 보여주지 않고, 이 PC의 `.env`에만 저장합니다. 이전 `.env`는 `.env.bak`으로 남깁니다 (토큰이 들어 있으니 필요 없으면 지우세요).
+- 토큰과 잠금 비밀값은 화면에 끝 4자리만 보여주고, 이 PC의 `.env`에만 저장합니다. 이전 `.env`는 `.env.bak`으로 남깁니다 (토큰이 들어 있으니 필요 없으면 지우세요).
 
 처음부터 모든 항목을 묻게 하려면 `npm run setup -- --full`, 다시 실행할 때도 네 가지만 묻게 하려면 `npm run setup -- --quick`을 씁니다.
 
@@ -101,7 +101,7 @@ ALLOWED_USER_IDS=내 디스코드 사용자 ID
 | 기본 | `ALLOWED_CHANNEL_IDS`, `WORKING_DIR`, `TIMEZONE`, `STATE_DIR`, `CLAUDE_BIN` | 멘션 없이 쓸 채널, 작업 폴더, 시간대, 상태 파일 위치, Claude Code 실행 파일 |
 | 권한 | `PERMISSION_MODE`, `ALLOWED_TOOLS`, `DENY_RULES`, `MINIMAL_TOOLS` | 오너가 쓸 수 있는 도구와 금지 규칙 |
 | 실행 | `MODEL`, `MAX_TURNS`, `TIMEOUT_SEC`, `DAILY_RUN_LIMIT`, `CLAUDE_EXTRA_ARGS` | 모델, 한 번에 쓸 최대 턴 수, 시간 제한, 하루 실행 한도, 추가 실행 옵션 |
-| 알림 | `PROGRESS`, `PROGRESS_INTRO`, `PROGRESS_REPORT_SEC`, `REPORT_GUIDE`, `SHOW_USAGE` | 상태 메시지, 첫 마디, 작업 진행 상황 간격, 결과 보고 지침, 사용량 표시 |
+| 알림 | `PROGRESS`, `PROGRESS_INTRO`, `PROGRESS_REPORT_SEC`, `REPORT_GUIDE`, `SHOW_USAGE` | 상태 메시지, 첫 마디, 작업 진행 상황 간격, 결과 보고 지침(안전 지침도 들어 있어 켜 두는 것을 권장), 사용량 표시 |
 | 역할 이름 | `PERSONAS`, `OWNER_NAME`, `REVIEWER_NAME`, `ARBITER_NAME`, `OWNER_AVATAR`, `REVIEWER_AVATAR`, `ARBITER_AVATAR` | 오너·리뷰어·중재자를 각자의 이름과 그림으로 표시 |
 | 채팅 승인 | `APPROVALS`, `APPROVAL_TIMEOUT_SEC` | 허용 목록에 없는 명령을 버튼으로 허용·거부 |
 | 다른 기기 | `REMOTE` | 등록한 기기에 ssh로 접속해 작업 (코드 잠금과 채팅 승인이 필요) |

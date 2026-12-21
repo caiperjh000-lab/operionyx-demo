@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { spawnSync } from "node:child_process";
 import { totpAt, totpCounter } from "../security.js";
 import {
-  applyEnv, checkDiscord, describeSettings, envValue, expandHome, inviteUrl, mask, parseIds, parseYesNo, prepareWorkingDir, readEnv, runWizard, saveEnv,
+  applyEnv, checkDiscord, createAsker, describeSettings, envValue, expandHome, inviteUrl, mask, parseIds, parseYesNo, prepareWorkingDir, readEnv, runWizard, saveEnv,
   tokenProblem,
 } from "../scripts/setup.js";
 
@@ -399,4 +400,35 @@ test("설치 도우미가 불렀을 때(--no-next): 저장하지 않고 끝나�
   assert.equal(fromHelper.status, 3, fromHelper.stderr);
   assert.match(fromHelper.stdout, /입력이 끝나서 그만둡니다\. 아무것도 바뀌지 않았어요\./);
   assert.equal(run().status, 0, "직접 실행했을 때는 오류로 치지 않는다");
+});
+
+test(".env 고쳐 쓰기: 같은 항목이 두 번 적혀 있으면 모두 고친다 (봇은 마지막 것을 읽는다)", () => {
+  const out = applyEnv("TOTP_SECRET=\nMODEL=opus\nTOTP_SECRET=\n", { TOTP_SECRET: "JBSWY3DPEHPK3PXP" });
+  assert.equal(readEnv(out).TOTP_SECRET, "JBSWY3DPEHPK3PXP");
+  assert.equal(readEnv(out).MODEL, "opus");
+});
+
+test(".env 고쳐 쓰기: 작은따옴표가 든 윈도우 경로도 그대로 읽힌다", () => {
+  const dir = "C:\\Users\\O'Brien\\new work";
+  assert.equal(readEnv(applyEnv("", { WORKING_DIR: dir })).WORKING_DIR, dir);
+});
+
+test("토큰을 받은 뒤 위쪽 화살표를 눌러도 토큰이 화면에 다시 나오지 않는다", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  Object.assign(input, { isTTY: true, setRawMode: () => input });
+  Object.assign(output, { isTTY: true, columns: 80 });
+  let screen = "";
+  output.on("data", (d) => (screen += d));
+  const io = createAsker(input, output);
+  const token = io.ask("토큰: ", { hidden: true });
+  input.write(`${TOKEN}\r`);
+  assert.equal(await token, TOKEN);
+  const id = io.ask("사용자 ID: ");
+  input.write("\x1b[A");
+  await new Promise((r) => setTimeout(r, 50));
+  input.write("\r");
+  await id;
+  io.close();
+  assert.equal(screen.includes(TOKEN), false);
 });
