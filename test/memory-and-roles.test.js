@@ -42,7 +42,7 @@ Object.assign(process.env, {
   ARBITER_MODE: "on",
   ARBITER_WHEN: "no_progress,rebuttal,loop",
   VERIFY_FINAL_FIX: "true",
-  PERSONAS: "false",
+  PERSONAS: "true",
   PROGRESS: "false",
   APPROVALS: "false",
   SANDBOX: "false",
@@ -220,9 +220,40 @@ test("예약: 예약 검토가 새 메모를 남겨도, 먼저 기다리던 메�
   fs.rmSync(callsFile, { force: true });
   fs.writeFileSync(stepsFile, JSON.stringify([say("설명 1"), say(CR), say("설명 2"), say(CR), say("새 쟁점은 사람이 정해야 해요.\nRULING: ESCALATE")]));
   await bot.runScheduled({ id: 8, channel_id: cid, days: [0], time: "09:00", prompt: "!검토 설명해줘", created_by: "1" }, async () => {});
-  assert.match(bot.sessions[cid].note, /세전인지/);
-  assert.match(bot.sessions[cid].note, /새 쟁점/);
-  assert.equal(bot.sessions[cid].note_kind, "pending");
+  await ask("!초기화", [], { cid }); // 결정을 기다리는 메모는 초기화해도 남는다
+  const r = await ask("세전으로 해줘", [say("네")], { cid });
+  assert.match(r.inputs[0], /세전인지/);
+  assert.match(r.inputs[0], /새 쟁점/);
+});
+
+test("기억: 함께 남긴 메모도 각각 24시간이 지나면 전하지 않는다", { skip }, async () => {
+  const cid = "sched-old";
+  const hours = (n) => Date.now() - n * 3600_000;
+  bot.sessions[cid] = { id: "s", runs: 0, note: "[참고: 세전인지 정해 주세요]", note_kind: "pending", note_at: hours(23) };
+  fs.rmSync(callsFile, { force: true });
+  fs.writeFileSync(stepsFile, JSON.stringify([say("설명 1"), say(CR), say("설명 2"), say(CR), say("새 쟁점은 사람이 정해야 해요.\nRULING: ESCALATE")]));
+  await bot.runScheduled({ id: 9, channel_id: cid, days: [0], time: "09:00", prompt: "!검토 설명해줘", created_by: "1" }, async () => {});
+  const now = Date.now;
+  Date.now = () => now() + 2 * 3600_000; // 두 시간 뒤
+  try {
+    const r = await ask("그렇게 해줘", [say("네")], { cid });
+    assert.match(r.inputs[0], /새 쟁점/);
+    assert.doesNotMatch(r.inputs[0], /세전인지/);
+    assert.doesNotMatch((await ask("또", [say("네")], { cid })).inputs[0], /새 쟁점/, "전하고 나면 지움");
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("검토: 역할 이름으로 올릴 때, 앞에 다른 안내가 있어도 결과 카드는 답장으로 올려 알림이 간다", { skip }, async () => {
+  const cid = "card-reply";
+  bot.sessions[cid] = { id: "s", runs: 3 }; // 자동 요약 안내가 먼저 올라간다
+  for (const f of [callsFile, inputFile]) fs.rmSync(f, { force: true });
+  fs.writeFileSync(stepsFile, JSON.stringify([say("요약"), say("설명"), say(OK)]));
+  const replies = [];
+  const push = async () => {};
+  await bot.handleMessage({ text: "!검토 설명해줘", channelId: cid, authorId: "1", attachments: [], reply: async (t) => void replies.push(String(t)), send: push, sendAs: async () => true, typing: () => () => {} });
+  assert.match(replies.at(-1), /작업 완료/);
 });
 
 // 저장소의 첫 커밋을 없애므로 맨 끝에 둔다 (설정 도우미가 만든 작업 폴더도 첫 커밋이 없다)

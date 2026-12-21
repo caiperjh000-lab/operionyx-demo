@@ -1028,24 +1028,27 @@ const windowOf = (cid) => sessions[cid]?.window || CONTEXT_WINDOW;
 //   kind "info"    : 알아두면 되는 내용 (ACCEPT). !reset 하면 버린다.
 //   kind "pending" : 사용자의 결정이나 후속 조치를 기다리는 내용 (ESCALATE, NOT_DONE).
 //                    !reset 해도 남겨서, 짧은 답만 보내도 오너가 알아듣게 한다.
-const noteFields = (s) => ({ note: s.note, note_kind: s.note_kind, note_at: s.note_at });
+//   note_old : 새 메모가 생겼을 때 아직 전하지 못했던 pending 메모들 [{ text, at }]. 만료는 각자의 시각으로 본다.
+const noteFields = (s) => ({ note: s.note, note_kind: s.note_kind, note_at: s.note_at, ...(s.note_old && { note_old: s.note_old }) });
+const noteExpired = (at) => Boolean(NOTE_TTL_HOURS && at && Date.now() - at > NOTE_TTL_HOURS * 3600_000);
 
 function clearNote(s) {
   delete s.note;
   delete s.note_kind;
   delete s.note_at;
+  delete s.note_old;
 }
 
 /** 아직 유효한 메모를 돌려준다. 너무 오래된 메모는 버린다. */
 function liveNote(cid) {
   const s = sessions[cid];
   if (!s?.note) return undefined;
-  if (NOTE_TTL_HOURS && s.note_at && Date.now() - s.note_at > NOTE_TTL_HOURS * 3600_000) {
+  if (noteExpired(s.note_at)) {
     clearNote(s);
     saveJson(SESSIONS_FILE, sessions);
     return undefined;
   }
-  return s.note;
+  return [...(s.note_old || []).filter((x) => !noteExpired(x.at)).map((x) => x.text), s.note].join("\n\n");
 }
 
 export const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
@@ -1365,6 +1368,7 @@ async function runOnce(cid, prompt, opts) {
   // 오너에게 전할 메모(중재 판정, 최종 수정 확인 결과)가 있으면 이번 요청 앞에 붙인다.
   // 따로 호출하지 않고 다음 작업에 얹어 보내므로 추가 호출이 들지 않는다.
   const note = resume && role === "work" ? liveNote(cid) : undefined;
+  const noteText = sess.note;
   if (note) input = `${note}\n\n${input}`;
 
   // 디스코드에 올릴 수단이 있으면, 진행 상황을 받아 보기 위해 스트림 방식으로 실행한다.
@@ -1602,7 +1606,7 @@ async function runOnce(cid, prompt, opts) {
       delete s.carry;
       delete s.carry_keep;
     }
-    if (note && !data.is_error && s.note === note) clearNote(s); // 전달 완료
+    if (note && !data.is_error && s.note === noteText) clearNote(s); // 전달 완료
     trySave(SESSIONS_FILE, sessions);
   }
 
@@ -1947,15 +1951,17 @@ CHECK: NOT_DONE    (하나라도 반영되지 않음)
  */
 function setNote(cid, title, body, { kind = "info", task = "" } = {}) {
   // 아직 전하지 못한, 사용자의 결정을 기다리는 메모가 있으면 덮어쓰지 않고 함께 남긴다 (예약 검토가 메모를 남길 때)
-  const old = liveNote(cid) && sessions[cid].note_kind === "pending" ? `${clip(sessions[cid].note, 4000)}\n\n` : "";
+  const live = liveNote(cid);
   const s = (sessions[cid] ??= {});
+  const old = live && s.note_kind === "pending" ? [...(s.note_old || []), { text: s.note, at: s.note_at }].filter((x) => !noteExpired(x.at)).slice(-4) : [];
+  if (old.length) s.note_old = old;
+  else delete s.note_old;
   s.note =
-    old +
     `[참고: ${title}. 이 내용에 따로 답하지 말고, 이번 요청을 처리할 때 맥락으로만 써라. ` +
     `이번 요청이 이 내용과 관계없으면 무시해라.]\n` +
     (task ? `(그때의 원래 요청) ${clip(task, 800)}\n\n` : "") +
     `${clip(body, 2500)}\n[참고 끝]`;
-  s.note_kind = old ? "pending" : kind;
+  s.note_kind = old.length ? "pending" : kind;
   s.note_at = Date.now();
   saveJson(SESSIONS_FILE, sessions);
 }
@@ -2375,7 +2381,7 @@ async function runWithReview(cid, task, post, opts) {
   const hint = opts.resume ? contextHint(cid).trim() : "";
   // 안내는 결과 카드에 함께 적는다: 따로 올리면 답장 알림이 카드가 아니라 안내로 간다
   const card = outcomeCard(code, { ...stats, ms: Date.now() - t0, hint });
-  if (card || hint) await post(card || hint);
+  if (card || hint) await post(card || hint, undefined, { reply: true });
 }
 
 /** 검토 흐름 본체. 어떻게 끝났는지를 돌려준다 (outcomeLine 참고, 검토를 생략했으면 ""). */
@@ -3520,7 +3526,8 @@ export async function handleMessage(msg) {
   // who가 있으면(owner·reviewer·arbiter) 그 역할의 이름으로 올린다. 그럴 수 없는 곳에서는 봇 이름으로 올린다.
   // ping이 참이면, 역할 이름으로 올릴 때 마지막 조각에서 요청한 사람을 불러 알림이 가게 한다
   // (봇 이름으로 올릴 때는 답장 형태라 원래 알림이 간다).
-  let post = async (out, who, { ping = false } = {}) => {
+  // reply가 참이면(검토의 결과 카드), 다른 글이 답장 자리를 먼저 썼어도 답장으로 올려 알림이 가게 한다.
+  let post = async (out, who, { ping = false, reply = false } = {}) => {
     // 조각으로 나누기 전에 가린다 (토큰·개인 키가 조각 경계에 걸리면 못 잡으므로). 카드는 나누지 않고 한 장으로 올린다
     const safe = R(out);
     const parts = isCard(safe) ? [safe] : chunk(safe);
@@ -3528,7 +3535,7 @@ export async function handleMessage(msg) {
       const mention = ping && i === parts.length - 1 ? msg.authorId : null;
       if (PERSONAS && who && msg.sendAs && (await msg.sendAs(who, parts[i], mention))) {
         // 역할 이름으로 올렸음
-      } else if (first) {
+      } else if (first || (reply && i === 0 && PERSONAS && msg.sendAs)) {
         first = false;
         await msg.reply(parts[i]);
       } else {

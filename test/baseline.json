@@ -390,7 +390,9 @@
         "test/memory-and-roles.test.js › 예약: 예약 검토가 새 메모를 남겨도, 먼저 기다리던 메모를 덮어쓰지 않는다",
         "test/memory-and-roles.test.js › 검토: 커밋이 하나도 없는 저장소에서도 오너의 변경을 알아보고 넘긴다",
         "test/lock-queue.test.js › 잠금: 잠금 기록이 깨져 있으면 예약 작업을 멈춘 채로 켠다",
-        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다"
+        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다",
+        "test/memory-and-roles.test.js › 기억: 함께 남긴 메모도 각각 24시간이 지나면 전하지 않는다",
+        "test/memory-and-roles.test.js › 검토: 역할 이름으로 올릴 때, 앞에 다른 안내가 있어도 결과 카드는 답장으로 올려 알림이 간다"
       ]
     }
   ],
@@ -582,7 +584,9 @@
         "test/memory-and-roles.test.js › 예약: 예약 검토가 새 메모를 남겨도, 먼저 기다리던 메모를 덮어쓰지 않는다",
         "test/memory-and-roles.test.js › 검토: 커밋이 하나도 없는 저장소에서도 오너의 변경을 알아보고 넘긴다",
         "test/lock-queue.test.js › 잠금: 잠금 기록이 깨져 있으면 예약 작업을 멈춘 채로 켠다",
-        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다"
+        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다",
+        "test/memory-and-roles.test.js › 기억: 함께 남긴 메모도 각각 24시간이 지나면 전하지 않는다",
+        "test/memory-and-roles.test.js › 검토: 역할 이름으로 올릴 때, 앞에 다른 안내가 있어도 결과 카드는 답장으로 올려 알림이 간다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
@@ -644,7 +648,9 @@
         "test/memory-and-roles.test.js › 예약: 대화를 이어 가는 예약의 검토가, 사용자의 결정을 기다리는 메모를 써 버리지 않는다",
         "test/memory-and-roles.test.js › 예약: 예약 검토가 새 메모를 남겨도, 먼저 기다리던 메모를 덮어쓰지 않는다",
         "test/memory-and-roles.test.js › 검토: 커밋이 하나도 없는 저장소에서도 오너의 변경을 알아보고 넘긴다",
-        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다"
+        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다",
+        "test/memory-and-roles.test.js › 기억: 함께 남긴 메모도 각각 24시간이 지나면 전하지 않는다",
+        "test/memory-and-roles.test.js › 검토: 역할 이름으로 올릴 때, 앞에 다른 안내가 있어도 결과 카드는 답장으로 올려 알림이 간다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",
