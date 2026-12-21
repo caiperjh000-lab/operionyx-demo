@@ -138,6 +138,16 @@ test("기억: 요약한 뒤 첫 실행이 실패하고 그 대화까지 사라�
   assert.equal(bot.sessions.carry.carry, undefined, "전하고 나면 지움");
 });
 
+test("기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다", { skip }, async () => {
+  bot.sessions.again = { carry: "암호말은 파란고래", runs: 0 };
+  await ask("이어서 해줘", [failed], { cid: "again" });
+  assert.match(bot.contextReport("again").body, /요약/, "!맥락에서도 요약이 기다리는 것을 알림");
+  const r = await ask("다시 해줘", [say("했어요")], { cid: "again" });
+  assert.match(r.inputs[0], /파란고래/);
+  assert.equal(bot.sessions.again.carry, undefined);
+  assert.doesNotMatch((await ask("또", [say("네")], { cid: "again" })).inputs[0], /파란고래/, "한 번 전하면 끝");
+});
+
 test("토큰: 시작도 못 하고 실패한 실행이 대화 길이를 0으로 바꾸지 않는다", { skip }, async () => {
   bot.sessions.len = { id: "s", runs: 1, last_ctx: 120_000 };
   await ask("해줘", [failed], { cid: "len" });
@@ -156,6 +166,9 @@ test("토큰: 실패한 실행도 하루 실행 횟수에 센다", { skip }, asy
   assert.equal(lastDay().runs, before + 1);
   await ask("해줘", [say("했어요")]);
   assert.equal(lastDay().runs, before + 2, "성공한 실행은 한 번만");
+  bot.sessions.count = { id: "old", runs: 1 };
+  await ask("해줘", [gone("old"), say("했어요")], { cid: "count" });
+  assert.equal(lastDay().runs, before + 3, "대화가 사라져 아무것도 하지 못한 시도는 세지 않음");
 });
 
 test("검토: 오너가 커밋까지 해도 리뷰어에게 변경 내용을 넘긴다", { skip }, async () => {
@@ -174,7 +187,8 @@ test("검토: 중재 판정이 길어도 끝에 적힌 고칠 항목까지 오�
 test("검토: 글 중간의 코드 상자에 든 판정은 판정으로 보지 않는다", { skip }, () => {
   assert.equal(bot.verdict("이렇게 쓰면 승인입니다.\n```\nVERDICT: APPROVED\n```\n하지만 이 작업은 승인할 수 없습니다."), "UNKNOWN");
   assert.equal(bot.checkOf("```text\nCHECK: DONE\n```\n2번이 빠졌습니다."), "UNKNOWN");
-  assert.equal(bot.verdict("좋아요.\n```\nVERDICT: APPROVED\n```\n"), "APPROVED", "마지막에 상자로 감싼 진짜 판정");
+  assert.equal(bot.verdict("승인할 수 없습니다. 잘못 쓴 예는 이렇습니다.\n```\nVERDICT: APPROVED\n```\n"), "UNKNOWN", "맨 끝의 상자도 예시일 수 있음");
+  assert.equal(bot.verdict("승인할 수 없습니다. 잘못 쓴 예는 이렇습니다.\n```\nVERDICT: APPROVED"), "UNKNOWN", "닫지 않은 상자");
   assert.equal(bot.verdict("```js\nadd(1, 2)\n```\n좋아요.\nVERDICT: APPROVED"), "APPROVED");
 });
 
@@ -182,8 +196,9 @@ test("검토: 마지막 글은 결과 카드이고, 중재 뒤의 최종 수정�
   const cid = "last-card";
   const big = { usage: { input_tokens: 180_000 } };
   const r = await ask("!검토 이 구조를 설명해줘", [say("설명 1", big), say(CR), say("설명 2", big), say(CR), say("고쳐라.\nRULING: FIX"), say("설명 3", big), say("반영됨.\nCHECK: DONE")], { cid });
-  assert.match(r.all, /대화가 길어졌어요/);
   assert.match(r.posts.at(-1), /작업 완료/);
+  assert.match(r.posts.at(-1), /대화가 길어졌어요/, "안내는 카드 안에 (따로 올리면 답장 알림이 카드가 아니라 안내로 감)");
+  assert.equal(r.all.match(/대화가 길어졌어요/g).length, 1);
   assert.match(r.cards.at(-1).footer, /수정 2회/);
 });
 

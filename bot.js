@@ -631,9 +631,9 @@ const log = {
 /**
  * 상태 파일을 읽는다. 파일이 없으면 def.
  * 깨졌거나 읽지 못한 것을 '없는 것'으로 다루면, 다음에 저장할 때 원래 기록을 덮어써 모든 채널의 대화가 사라진다.
- * 그래서 깨진 파일은 다른 이름으로 남겨 두고, 잠시 쉬며 다시 해도 읽지 못하면 봇을 켜지 않는다.
+ * 그래서 깨진 파일은 다른 이름으로 남겨 두고(그때 쓸 값은 broken), 잠시 쉬며 다시 해도 읽지 못하면 봇을 켜지 않는다.
  */
-function loadJson(file, def) {
+function loadJson(file, def, broken = def) {
   let text;
   for (let i = 0; ; i++) {
     try {
@@ -654,7 +654,7 @@ function loadJson(file, def) {
   const kept = `${file}.broken-${Date.now()}`;
   fs.writeFileSync(kept, text, { encoding: "utf8", mode: 0o600 });
   log.error(`${path.basename(file)} 파일이 깨져 있어서 ${path.basename(kept)}(으)로 남겨 두고 새로 시작함`);
-  return def;
+  return broken;
 }
 
 function saveJson(file, data) {
@@ -695,7 +695,8 @@ export const schedules = loadJson(SCHEDULES_FILE, []);
 // !lock으로 직접 잠그면 예약 작업도 멈춘다. 다시 !unlock 할 때까지 유지하고, 봇을 껐다 켜도 유지한다.
 // (봇을 켰을 때 잠겨 있는 것은 평소 상태이므로 예약 작업은 돈다. '직접 잠갔을 때'만 멈춘다.)
 const LOCK_FILE = path.join(STATE_DIR, "lock.json");
-let schedulesPaused = loadJson(LOCK_FILE, {})?.schedules_paused === true;
+// 파일이 깨져 알 수 없으면 멈춘 것으로 본다 (잠근 줄 아는데 예약이 도는 것보다 낫다).
+let schedulesPaused = loadJson(LOCK_FILE, {}, { schedules_paused: true })?.schedules_paused === true;
 export const areSchedulesPaused = () => schedulesPaused;
 function setSchedulesPaused(v, by = "") {
   if (schedulesPaused === v) return;
@@ -1355,8 +1356,9 @@ async function runOnce(cid, prompt, opts) {
   const sess = resume ? sessions[cid] || {} : {};
   let input = prompt;
 
-  // 이전 세션 요약이 있으면 새 세션 첫 메시지에 붙여서 이어감
-  if (resume && !sess.id && sess.carry) {
+  // 이전 세션 요약이 있으면 새 세션 첫 메시지에 붙여서 이어감.
+  // 첫 실행이 모델에 닿지 못하고 실패했으면 대화 ID가 생겼어도 요약이 남아 있다: 전해졌는지 알 수 없으므로 다시 붙인다.
+  if (resume && sess.carry) {
     input = `[이전 대화 요약]\n${sess.carry}\n\n[이번 요청]\n${prompt}`;
   }
 
@@ -1542,13 +1544,15 @@ async function runOnce(cid, prompt, opts) {
     await progress?.done(); // 답변을 올리기 전에 상태 메시지를 지운다
   }
   const { code, stdout, stderr } = res;
-  if (child?.pid) countRun(role);
+  const count = () => child?.pid && countRun(role); // 아래에서, 대화가 사라져 아무것도 하지 못한 시도만 빼고 센다
 
   if (cancelled.has(cid)) {
+    count();
     cancelled.delete(cid);
     return { text: "🛑 중단됨", ok: false, rec: null, cancelled: true };
   }
   if (timedOut && !resultEv) {
+    count();
     return { text: `⏱️ ${TIMEOUT_SEC}초 시간 초과로 중단했어요.`, ok: false, rec: null };
   }
 
@@ -1567,6 +1571,7 @@ async function runOnce(cid, prompt, opts) {
     if (role === "summary") return { text: "이어 가던 대화를 찾을 수 없어요.", ok: false, rec: null, gone: true };
     return runOnce(cid, prompt, { ...opts, retried: true });
   }
+  count();
 
   if (code !== 0 && (stream ? !resultEv : !stdout.trim())) {
     return { text: `❌ 실행 실패 (code ${code})\n\`\`\`${R(stderr).slice(-1500)}\`\`\``, ok: false, rec: null };
@@ -1709,7 +1714,7 @@ export function contextReport(cid) {
   let tone = "info";
   let advice = "";
 
-  if (s.id) {
+  if (s.id && !s.carry) {
     const ctx = s.last_ctx || 0;
     const limit = compactLimit(cid);
     const pct = limit ? (ctx / limit) * 100 : 0;
@@ -1956,9 +1961,8 @@ function setNote(cid, title, body, { kind = "info", task = "" } = {}) {
 }
 
 function lastMatch(text, re) {
-  // 글 중간의 코드 상자는 예시나 인용이므로 뺀다. 글의 맨 끝에 있는 상자는 판정을 감싼 것이므로 본다.
-  const end = text.trimEnd();
-  const body = end.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[`~]*[ \t\r]*$/gm, (m, _, at) => (at + m.length >= end.length ? m : ""));
+  // 코드 상자에 든 것은 예시나 인용이므로 뺀다 (닫지 않은 상자는 글 끝까지)
+  const body = text.replace(/^[ \t]*(```|~~~)[^\n]*\n(?:[\s\S]*?^[ \t]*\1[`~]*[ \t\r]*$|[\s\S]*)/gm, "");
   const all = [...body.matchAll(re)];
   return all.length ? all[all.length - 1][1] : "UNKNOWN";
 }
@@ -2333,7 +2337,7 @@ export function outcomeLine(code) {
 
 /**
  * 결과 카드. 색으로 완료(초록)·미완료(노랑)·실패(빨강)·중단(회색)을 구분한다.
- * stats = { reviews: 검토 횟수, fixes: 오너가 고치거나 반박한 횟수, ms: 걸린 시간 }
+ * stats = { reviews: 검토 횟수, fixes: 오너가 고치거나 반박한 횟수, ms: 걸린 시간, hint: 함께 알릴 안내 }
  */
 export function outcomeCard(code, stats = {}) {
   const o = OUTCOMES[code];
@@ -2342,7 +2346,8 @@ export function outcomeCard(code, stats = {}) {
   if (stats.reviews) parts.push(`검토 ${stats.reviews}회`);
   if (stats.fixes) parts.push(`수정 ${stats.fixes}회`);
   if (stats.ms) parts.push(`걸린 시간 ${fmtElapsed(stats.ms)}`);
-  return new Card({ tone: o[0], title: `${o[1]} ${o[2]}`, body: o[3], footer: parts.join(" · "), text: outcomeLine(code) });
+  const hint = stats.hint ? `\n${stats.hint}` : "";
+  return new Card({ tone: o[0], title: `${o[1]} ${o[2]}`, body: o[3] + hint, footer: parts.join(" · "), text: outcomeLine(code) + hint });
 }
 
 /** 작업 폴더 상태의 짧은 지문 (같은 상태로 되돌아왔는지 비교하는 데 씀) */
@@ -2368,9 +2373,9 @@ async function runWithReview(cid, task, post, opts) {
   const code = await reviewLoop(cid, task, post, { ...opts, stats });
   log.info(`검토 종료: channel=${cid} 결과=${code || "검토 생략"}`);
   const hint = opts.resume ? contextHint(cid).trim() : "";
-  if (hint) await post(hint); // 마지막 글은 완료인지 아닌지를 알리는 카드가 되게 먼저 올린다
-  const card = outcomeCard(code, { ...stats, ms: Date.now() - t0 });
-  if (card) await post(card);
+  // 안내는 결과 카드에 함께 적는다: 따로 올리면 답장 알림이 카드가 아니라 안내로 간다
+  const card = outcomeCard(code, { ...stats, ms: Date.now() - t0, hint });
+  if (card || hint) await post(card || hint);
 }
 
 /** 검토 흐름 본체. 어떻게 끝났는지를 돌려준다 (outcomeLine 참고, 검토를 생략했으면 ""). */
@@ -3258,7 +3263,7 @@ export function statusReport(cid) {
   const n = schedules.filter((x) => String(x.channel_id) === cid).length;
   const onOff = (v) => (v ? "켬" : "끔");
   const busy = running.has(cid);
-  const talk = s.id
+  const talk = s.id && !s.carry
     ? `이어가는 중 · ${s.runs || 0}회 · 마지막 입력 ${fmtK(s.last_ctx || 0)}`
     : s.carry
       ? "요약을 이어받아 새로 시작할 예정"

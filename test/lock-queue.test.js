@@ -30,7 +30,14 @@ Object.assign(process.env, {
   SANDBOX: "false",
   DAILY_RUN_LIMIT: "0",
 });
+// 저장하다 끊겨 깨진 잠금 기록이 있는 채로 봇을 켠다
+fs.mkdirSync(process.env.STATE_DIR);
+fs.writeFileSync(path.join(process.env.STATE_DIR, "lock.json"), '{"schedules_pau');
 const bot = skip ? null : await import("../bot.js");
+
+test("잠금: 잠금 기록이 깨져 있으면 예약 작업을 멈춘 채로 켠다", { skip }, () => {
+  assert.equal(bot.areSchedulesPaused(), true);
+});
 
 test("잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다", { skip }, async () => {
   const done = (text) => ({ out: [{ type: "result", subtype: "success", is_error: false, result: text, session_id: "s", num_turns: 1, usage: {} }] });
