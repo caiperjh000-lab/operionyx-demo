@@ -396,7 +396,9 @@
         "test/memory-and-roles.test.js › 초기화: 결정을 기다리는 메모만 남기고, 함께 있던 알아두면 되는 메모(ACCEPT)는 버린다",
         "test/long-request.test.js › 긴 요청: 디스코드에서 보낼 수 있는 길이(4,000자)의 요청은 리뷰어와 중재자에게 끝까지 그대로 넘긴다",
         "test/long-request.test.js › 긴 요청: 그보다 훨씬 길면 가운데만 줄이고, 처음과 끝은 남긴다",
-        "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다"
+        "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다",
+        "test/long-request.test.js › 긴 답변: 파일을 바꾸지 않은 요청에서는 오너의 답변이 검토 대상이므로, 3,000자를 넘어도 끝까지 넘긴다",
+        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다"
       ]
     }
   ],
@@ -594,7 +596,9 @@
         "test/memory-and-roles.test.js › 초기화: 결정을 기다리는 메모만 남기고, 함께 있던 알아두면 되는 메모(ACCEPT)는 버린다",
         "test/long-request.test.js › 긴 요청: 디스코드에서 보낼 수 있는 길이(4,000자)의 요청은 리뷰어와 중재자에게 끝까지 그대로 넘긴다",
         "test/long-request.test.js › 긴 요청: 그보다 훨씬 길면 가운데만 줄이고, 처음과 끝은 남긴다",
-        "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다"
+        "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다",
+        "test/long-request.test.js › 긴 답변: 파일을 바꾸지 않은 요청에서는 오너의 답변이 검토 대상이므로, 3,000자를 넘어도 끝까지 넘긴다",
+        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
@@ -659,7 +663,12 @@
         "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패했으면, 그 대화를 이어 갈 때 요약을 다시 전한다",
         "test/memory-and-roles.test.js › 기억: 함께 남긴 메모도 각각 24시간이 지나면 전하지 않는다",
         "test/memory-and-roles.test.js › 검토: 역할 이름으로 올릴 때, 앞에 다른 안내가 있어도 결과 카드는 답장으로 올려 알림이 간다",
-        "test/memory-and-roles.test.js › 초기화: 결정을 기다리는 메모만 남기고, 함께 있던 알아두면 되는 메모(ACCEPT)는 버린다"
+        "test/memory-and-roles.test.js › 초기화: 결정을 기다리는 메모만 남기고, 함께 있던 알아두면 되는 메모(ACCEPT)는 버린다",
+        "test/long-request.test.js › 긴 요청: 디스코드에서 보낼 수 있는 길이(4,000자)의 요청은 리뷰어와 중재자에게 끝까지 그대로 넘긴다",
+        "test/long-request.test.js › 긴 요청: 그보다 훨씬 길면 가운데만 줄이고, 처음과 끝은 남긴다",
+        "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다",
+        "test/long-request.test.js › 긴 답변: 파일을 바꾸지 않은 요청에서는 오너의 답변이 검토 대상이므로, 3,000자를 넘어도 끝까지 넘긴다",
+        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",

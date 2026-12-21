@@ -5,10 +5,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fakeClaudeBin } from "../tools/fake-bin.mjs";
 
 const FAKE = fakeClaudeBin("fake-claude-session.cjs");
-const skip = FAKE ? false : "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)";
+const hasGit = (() => {
+  try {
+    execFileSync("git", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const skip = !FAKE ? "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)" : !hasGit ? "git이 없음" : false;
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bot-long-"));
 const ws = path.join(tmp, "ws");
@@ -16,6 +25,7 @@ const stepsFile = path.join(tmp, "steps.json");
 const callsFile = path.join(tmp, "calls.jsonl");
 const inputFile = path.join(tmp, "input.jsonl");
 fs.mkdirSync(ws);
+if (hasGit) execFileSync("git", ["init", "-q"], { cwd: ws }); // 파일을 바꾸지 않았는지는 git으로 안다
 Object.assign(process.env, {
   DISCORD_BOT_TOKEN: "test-token",
   ALLOWED_USER_IDS: "1",
@@ -29,6 +39,9 @@ Object.assign(process.env, {
   REVIEW_ROUNDS: "3",
   ARBITER_MODE: "on",
   ARBITER_WHEN: "no_progress,rebuttal,loop",
+  VERIFY_FINAL_FIX: "true",
+  REPORT_MAX_CHARS: "3000",
+  REVIEW_DIFF_MAX_CHARS: "12000",
   PERSONAS: "false",
   PROGRESS: "false",
   APPROVALS: "false",
@@ -78,4 +91,18 @@ test("긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과
   const inputs = await ask("그대로 진행해줘", [say("네")], cid);
   assert.ok(inputs[0].includes(HEAD));
   assert.ok(inputs[0].includes(TAIL));
+});
+
+test("긴 답변: 파일을 바꾸지 않은 요청에서는 오너의 답변이 검토 대상이므로, 3,000자를 넘어도 끝까지 넘긴다", { skip }, async () => {
+  const answer = (n) => `결론 ${n}부터 말하면 이래요.\n${"근거 설명. ".repeat(600)}\n마지막 권고 ${n}: 바로 배포하세요.`;
+  const inputs = await ask("!검토 이 구조를 분석해줘", [say(answer(1)), say(CR), say(answer(2)), say(CR), say("1. 권고를 고쳐라\nRULING: FIX"), say(answer(3)), say("반영됨.\nCHECK: DONE")], "long-4");
+  assert.equal(inputs.length, 7);
+  for (const [i, n] of [[1, 1], [3, 2], [4, 2], [6, 3]]) assert.ok(inputs[i].includes(answer(n)), `${i}번째 실행에 답변이 온전히 들어 있어야 함`);
+});
+
+test("긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다", { skip }, async () => {
+  const cid = "long-5";
+  await ask(`!검토 ${"가".repeat(399)}🚫${"나".repeat(500)}🚫${"다".repeat(399)}`, [say("설명 1"), say(CR), say("설명 2"), say(CR), say("RULING: ESCALATE")], cid);
+  assert.match(bot.sessions[cid].note, /가운데 [\d,]+자 생략/);
+  assert.ok(bot.sessions[cid].note.isWellFormed());
 });
