@@ -256,6 +256,19 @@ test("검토: 역할 이름으로 올릴 때, 앞에 다른 안내가 있어도 
   assert.match(replies.at(-1), /작업 완료/);
 });
 
+test("초기화: 결정을 기다리는 메모만 남기고, 함께 있던 알아두면 되는 메모(ACCEPT)는 버린다", { skip }, async () => {
+  const cid = "sched-accept";
+  bot.sessions[cid] = { id: "s", runs: 0, note: "[참고: 세전인지 정해 주세요]", note_kind: "pending", note_at: Date.now() };
+  fs.rmSync(callsFile, { force: true });
+  fs.writeFileSync(stepsFile, JSON.stringify([say("설명 1"), say(CR), say("설명 2"), say(CR), say("오너가 맞다는 판정.\nRULING: ACCEPT")]));
+  await bot.runScheduled({ id: 10, channel_id: cid, days: [0], time: "09:00", prompt: "!검토 설명해줘", created_by: "1" }, async () => {});
+  assert.match(bot.sessions[cid].note, /오너가 맞다는 판정/);
+  await ask("!초기화", [], { cid });
+  const r = await ask("세전으로 해줘", [say("네")], { cid });
+  assert.match(r.inputs[0], /세전인지/);
+  assert.doesNotMatch(r.inputs[0], /오너가 맞다는 판정/);
+});
+
 // 저장소의 첫 커밋을 없애므로 맨 끝에 둔다 (설정 도우미가 만든 작업 폴더도 첫 커밋이 없다)
 test("검토: 커밋이 하나도 없는 저장소에서도 오너의 변경을 알아보고 넘긴다", { skip }, async () => {
   execFileSync("git", ["update-ref", "-d", "HEAD"], { cwd: ws, stdio: "pipe" });

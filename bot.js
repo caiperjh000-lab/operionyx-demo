@@ -760,7 +760,7 @@ const resetLater = new Map();
 /** 대화를 지운다. 사용자의 결정을 기다리는 중재 내용은 남긴다 (all이면 그것까지). 남긴 것이 있으면 true. */
 function resetSession(cid, all, save = saveJson) {
   const s = sessions[cid];
-  const keep = !all && liveNote(cid) && s.note_kind === "pending" ? noteFields(s) : null;
+  const keep = !all && liveNote(cid) ? pendingNotes(s) : null;
   delete sessions[cid];
   if (keep) sessions[cid] = keep;
   save(SESSIONS_FILE, sessions);
@@ -1031,6 +1031,14 @@ const windowOf = (cid) => sessions[cid]?.window || CONTEXT_WINDOW;
 //   note_old : 새 메모가 생겼을 때 아직 전하지 못했던 pending 메모들 [{ text, at }]. 만료는 각자의 시각으로 본다.
 const noteFields = (s) => ({ note: s.note, note_kind: s.note_kind, note_at: s.note_at, ...(s.note_old && { note_old: s.note_old }) });
 const noteExpired = (at) => Boolean(NOTE_TTL_HOURS && at && Date.now() - at > NOTE_TTL_HOURS * 3600_000);
+
+/** !reset 뒤에도 남길 메모: 사용자의 결정을 기다리는 것만 (없으면 null) */
+function pendingNotes(s) {
+  if (s.note_kind === "pending") return noteFields(s);
+  const old = [...(s.note_old || [])]; // note_old에는 pending 메모만 들어 있다
+  const last = old.pop();
+  return last ? { note: last.text, note_kind: "pending", note_at: last.at, ...(old.length && { note_old: old }) } : null;
+}
 
 function clearNote(s) {
   delete s.note;
@@ -1953,7 +1961,8 @@ function setNote(cid, title, body, { kind = "info", task = "" } = {}) {
   // 아직 전하지 못한, 사용자의 결정을 기다리는 메모가 있으면 덮어쓰지 않고 함께 남긴다 (예약 검토가 메모를 남길 때)
   const live = liveNote(cid);
   const s = (sessions[cid] ??= {});
-  const old = live && s.note_kind === "pending" ? [...(s.note_old || []), { text: s.note, at: s.note_at }].filter((x) => !noteExpired(x.at)).slice(-4) : [];
+  const waiting = live ? [...(s.note_old || []), ...(s.note_kind === "pending" ? [{ text: s.note, at: s.note_at }] : [])] : [];
+  const old = waiting.filter((x) => !noteExpired(x.at)).slice(-4);
   if (old.length) s.note_old = old;
   else delete s.note_old;
   s.note =
@@ -1961,7 +1970,7 @@ function setNote(cid, title, body, { kind = "info", task = "" } = {}) {
     `이번 요청이 이 내용과 관계없으면 무시해라.]\n` +
     (task ? `(그때의 원래 요청) ${clip(task, 800)}\n\n` : "") +
     `${clip(body, 2500)}\n[참고 끝]`;
-  s.note_kind = old.length ? "pending" : kind;
+  s.note_kind = kind;
   s.note_at = Date.now();
   saveJson(SESSIONS_FILE, sessions);
 }
