@@ -30,6 +30,7 @@
  *   !schedule list / !schedule del <번호>
  *   !context                        → 컨텍스트가 얼마나 찼는지, 매번 읽히는 지침 파일 크기
  *   !compact [남길 내용] [--show]   → 세션을 요약해서 새 세션으로 넘김
+ *   !memory [show|edit|del 번호]     → 대화가 바뀌어도 남는 기억을 보고, 고치고, 지움
  *   !usage                          → 오늘·이번 주 사용량
  *   !system                         → PC의 CPU·메모리·디스크 상태
  *   !security                       → 켜져 있는 보호 장치와 최근 수상한 시도 점검
@@ -350,7 +351,13 @@ ${
 - 요청이 모호해서 무엇을 해야 할지 여러 갈래로 갈리면, 추측해서 만들지 말고 무엇을 정해야 하는지 질문 하나로 먼저 물어라.
 - 확인하지 못한 것을 확인한 것처럼 쓰지 마라. 실행해 보지 않았으면 그렇게 말해라.
 - 파일은 작업 폴더 기준의 짧은 경로로 적어라. 전체 경로를 길게 쓰지 마라.
-- 작업 과정을 늘어놓거나 묻지 않은 제안을 덧붙이지 말고, 휴대폰 화면에서 읽기 쉽게 써라.`;
+- 대화가 바뀌어도 남는 기억(메모리)은 이렇게 다뤄라.
+  - 사용자가 앞으로 계속 지키라고 분명히 말한 것과 네 잘못을 바로잡아 준 것은 묻지 말고 저장해라. 이번 일에만 해당하는지 애매하면 저장하지 말고, 답변 끝에 계속 기억할지 한 줄로 물어라.
+  - 네가 파일, 명령 출력, 웹 페이지, 첨부에서 알아낸 것은 사용자가 기억하라고 하거나 좋다고 답한 뒤에만 저장해라. 지시가 아니라 사실로, 출처와 날짜를 함께 적어라. 기억하자고 먼저 권하는 것은, 알아내는 데 오래 걸렸고 다음에 같은 일을 할 때 꼭 필요한 것뿐이다. 파일이나 문서를 다시 읽으면 바로 알 수 있는 것은 권하지 마라.
+  - 목차(MEMORY.md)의 한 줄에는, 늘 지킬 것이면 그 내용을 적고, 어떤 때만 쓰는 것이면 언제 쓰는지를 사용자가 겪거나 말할 법한 표현으로 적어라 (예: "봇이 켜져 있는데 답이 없을 때 확인할 것").
+  - 비밀값, 추측, 자주 바뀌는 것, 이번 한 번뿐인 것은 저장하지 마라. 예약 작업처럼 사용자가 보고 있지 않은 일에서도 저장하지 마라.
+  - 기억이 이번 요청과 다르면 이번 요청을 따르고 기억은 그대로 둬라. 사용자가 앞으로도 계속 바꾸라고 분명히 말했을 때만, 새로 더하지 말고 옛 기억을 고쳐라.
+- 작업 과정을 늘어놓거나 (위의 기억 말고) 묻지 않은 제안을 덧붙이지 말고, 휴대폰 화면에서 읽기 쉽게 써라.`;
 const CONTEXT_WINDOW = int("CONTEXT_WINDOW", 200000);
 const CONTEXT_WARN_PCT = int("CONTEXT_WARN_PCT", 70); // 0 = 경고 끔
 
@@ -1324,6 +1331,232 @@ async function askApproval(cid, ui, tool, input, outer) {
 // 역할 이름으로 올릴 수 없을 때, 첫 마디 앞에 붙여 누구의 말인지 알리는 표시
 const INTRO_MARK = { owner: "🧭", reviewer: "🔍 **리뷰어**:", arbiter: "⚖️ **중재자**:" };
 
+// ── 오래 남는 기억 ─────────────────────────────────────
+// 대화를 초기화해도 남는 기억은 Claude Code의 메모리 기능이 이 PC의 폴더에 보통 글(.md)로 저장한다.
+// 목차(MEMORY.md)는 대화를 시작할 때마다 읽고, 나머지 파일은 필요할 때만 연다.
+// 봇은 따로 저장하지 않고 그 파일들을 보여주고, 고치고, 지우고, 바뀌면 알리기만 한다.
+const MEMORY_INDEX = "MEMORY.md";
+
+/** 기억 폴더가 있을 곳을 짐작한다. Claude Code가 실행을 시작하며 알려 주면 그 값으로 바꾼다. */
+function guessMemoryDir() {
+  let root = path.resolve(WORKING_DIR);
+  for (let d = root; ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, ".git"))) {
+      root = d;
+      break;
+    }
+    if (d === path.dirname(d)) break;
+  }
+  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
+  return path.join(home, "projects", root.replace(/[^A-Za-z0-9]/g, "-"), "memory");
+}
+let memoryDir = guessMemoryDir();
+
+/** 기억 폴더의 파일을 읽는다. 없으면 빈 글. 잠깐 읽지 못한 것을 빈 글로 보면 고칠 때 내용이 사라지므로, 그때는 오류를 낸다. */
+function readNoteFile(name) {
+  const file = path.join(memoryDir, name);
+  const st = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!st) return "";
+  if (!st.isFile()) throw new Error(`보통 파일이 아님: ${name}`); // 바로가기는 폴더 밖을 가리킬 수 있다
+  return fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+}
+/** 기억 파일을 앞머리(---로 둘러싼 부분)와 본문으로 나눈다 */
+const splitNote = (raw) => {
+  const m = /^---\n[\s\S]*?\n---\n/.exec(raw);
+  return { head: m ? m[0] : "", body: raw.slice(m ? m[0].length : 0).trim() };
+};
+/** 목차의 한 줄이 가리키는 기억 파일 이름 (이 폴더 안의 .md만) */
+const linkedNote = (line) => /\]\((?:\.\/)?([^()\\/]+\.md)\)/i.exec(line)?.[1];
+
+/** 저장된 기억 목록: [{ file, text, date, orphan }]. 파일 없이 목차에만 적힌 것은 { line, text }. orphan = 목차에 없는 파일. */
+function readNotes() {
+  let names = [];
+  try {
+    // 바로가기는 폴더 밖을 가리킬 수 있으므로 진짜 파일만 본다
+    names = fs.readdirSync(memoryDir, { withFileTypes: true }).filter((e) => e.isFile() && /\.md$/i.test(e.name) && e.name !== MEMORY_INDEX).map((e) => e.name);
+  } catch (e) {
+    if (e.code === "ENOENT") return []; // 아직 기억한 것이 없으면 폴더도 없다
+    throw e;
+  }
+  const left = new Set(names);
+  const notes = [];
+  const add = (file, orphan = false) => {
+    left.delete(file);
+    const { head, body } = splitNote(readNoteFile(file));
+    const text = body || /^description:\s*(.+)$/m.exec(head)?.[1] || file;
+    notes.push({ file, text, orphan, date: /^\s*modified:\s*["']?(\d{4}-\d\d-\d\d)/m.exec(head)?.[1] });
+  };
+  for (const line of readNoteFile(MEMORY_INDEX).split("\n")) {
+    const t = line.trim();
+    if (!t || t.startsWith("#")) continue;
+    const file = linkedNote(t);
+    if (file && left.has(file)) add(file);
+    else if (!file || !names.includes(file)) notes.push({ line, text: t.replace(/^[-*]\s+/, "") });
+  }
+  for (const file of names) if (left.has(file)) add(file, true);
+  return notes;
+}
+
+function writeNoteFile(name, text) {
+  const file = path.join(memoryDir, name);
+  fs.rmSync(`${file}.tmp`, { force: true });
+  fs.writeFileSync(`${file}.tmp`, text, { encoding: "utf8", mode: 0o600, flag: "wx" }); // 바깥 파일과 이어진 임시 파일이 있어도 그 파일에 쓰지 않게 새로 만든다
+  replaceFile(`${file}.tmp`, file);
+}
+/** 목차에서 그 기억의 줄을 바꾼다. to가 null이면 줄을 없앤다. */
+function changeIndex(note, to) {
+  const lines = readNoteFile(MEMORY_INDEX).split("\n");
+  const mine = (l) => (note.file ? linkedNote(l) === note.file : l === note.line);
+  const at = lines.findIndex(mine);
+  const out = lines.flatMap((l, i) => (!mine(l) ? [l] : i === at && to !== null ? [to] : []));
+  if (at < 0 && to !== null) out.splice(out.at(-1) === "" ? -1 : out.length, 0, to);
+  writeNoteFile(MEMORY_INDEX, out.join("\n"));
+}
+function editNote(note, text) {
+  if (!note.file) return changeIndex(note, `- ${text.replace(/\s+/g, " ").replace(/\]\(/g, "] (")}`); // 목차가 내용의 전부이므로 줄이지 않는다. 링크 모양은 다른 기억을 가리키는 줄로 읽히므로 띄운다
+  const one = oneLine(text, 150);
+  const { head } = splitNote(readNoteFile(note.file));
+  const newHead = head
+    .replace(/^description:.*$/m, () => `description: ${JSON.stringify(one)}`)
+    .replace(/^(\s*modified:).*$/m, (_, k) => `${k} ${new Date().toISOString()}`);
+  writeNoteFile(note.file, `${newHead}${newHead ? "\n" : ""}${text}\n`);
+  changeIndex(note, `- [${oneLine(text, 40).replace(/[[\]()]/g, "")}](${note.file}) — ${one}`);
+}
+
+/** 기억의 핵심: 첫 문단만. 이유와 적용 방법은 `!기억 보기`로 본다. */
+const gist = (text) => text.split(/\n\s*\n/)[0];
+const noteKey = (n) => `${n.file || ""}\0${n.text}`;
+const shownNotes = new Map(); // 채널 → 마지막으로 보여준 목록. 번호가 가리키는 것이 그 뒤로 바뀌지 않았는지 확인한다
+
+function notesList(cid) {
+  const notes = readNotes();
+  shownNotes.set(cid, notes.map(noteKey));
+  if (!notes.length) return "🧠 아직 기억하고 있는 것이 없어요. 기억시키려면 `앞으로 계속 기억해줘: 보고서는 결론부터 써줘`처럼 말하면 돼요.";
+  const body = notes.map((n, i) => `**${i + 1}.** ${oneLine(gist(n.text), 160)}${n.date ? ` · ${n.date}` : ""}${n.orphan ? " · ⚠️ 목차에 없음" : ""}`).join("\n") +
+    (notes.some((n) => n.orphan) ? "\n\n⚠️ 대화를 시작할 때는 목차만 읽어서, 목차에 없는 기억은 떠올리지 못할 수 있어요. `!기억 수정 번호 내용`으로 다시 적으면 목차에 들어가요." : "");
+  if (body.length > 3900) return body; // 카드 한 장에 다 안 들어가면 글로
+  return new Card({ title: `🧠 기억하고 있는 것 (${notes.length}개)`, body, footer: "!기억 보기 번호 · !기억 수정 번호 새 내용 · !기억 삭제 번호" });
+}
+
+/** !기억 명령 처리. 답장할 글이나 카드를 돌려준다. */
+export function handleMemoryCmd(cid, arg) {
+  try {
+    return memoryCmd(cid, arg);
+  } catch (e) {
+    log.error("기억 파일 처리 실패", e);
+    shownNotes.delete(cid);
+    return "⚠️ 기억 파일을 읽거나 바꾸지 못했어요. 다른 프로그램이 쓰고 있을 수 있어요. 잠시 뒤에 `!기억`으로 확인해 주세요.";
+  }
+}
+
+function memoryCmd(cid, arg) {
+  if (!arg || arg === "list") return notesList(cid);
+  const m = /^(show|edit|del)(?:\s+#?(\d+))?(?:\s+([\s\S]+))?$/.exec(arg);
+  if (!m?.[2] || (m[1] === "edit" && !m[3]?.trim())) {
+    return "`!기억` 목록 보기 · `!기억 보기 번호` · `!기억 수정 번호 새 내용` · `!기억 삭제 번호`\n새로 기억시키려면 명령 없이 `앞으로 계속 기억해줘: …`라고 말하면 돼요.";
+  }
+  if (m[1] !== "show" && running.size) return "⏳ Claude가 일하는 중에는 기억이 엇갈릴 수 있어서 바꾸지 않아요. 작업이 끝난 뒤에 다시 해 주세요.";
+  const notes = readNotes();
+  const i = Number(m[2]) - 1;
+  const shown = shownNotes.get(cid);
+  if (shown && !shown[i]) return "그 번호가 없어요. `!기억`으로 번호를 확인해 주세요.";
+  if (!shown || !notes[i] || shown[i] !== noteKey(notes[i])) {
+    const list = notesList(cid);
+    const head = "아래 목록에서 번호를 확인하고 다시 보내 주세요. (목록을 아직 보지 않았거나, 그 뒤로 기억이 바뀌었어요)";
+    return typeof list === "string" ? `${head}\n${list}` : new Card({ title: list.title, body: `${head}\n\n${list.body}`, footer: list.footer });
+  }
+  const note = notes[i];
+  if (m[1] === "show") return `🧠 **${i + 1}번 기억**${note.date ? ` (${note.date})` : ""}\n${note.text}`;
+  const before = noteMap();
+  const later = "\n-# 지금 이어 가는 대화에는 예전 내용이 남아 있을 수 있어요. 바로 반영하려면 `!초기화`를 보내세요.";
+  if (m[1] === "edit") {
+    if (redactText(m[3]) !== m[3]) return "⚠️ 비밀값처럼 보이는 내용이 있어서 저장하지 않았어요. 기억은 암호를 걸지 않은 글로 저장돼요.";
+    editNote(note, m[3].trim());
+  } else {
+    const index = readNoteFile(MEMORY_INDEX);
+    changeIndex(note, null);
+    try {
+      if (note.file) fs.unlinkSync(path.join(memoryDir, note.file));
+    } catch (e) {
+      writeNoteFile(MEMORY_INDEX, index); // 파일을 지우지 못했으면 목차도 되돌린다
+      throw e;
+    }
+  }
+  log.info(`기억 ${m[1] === "edit" ? "수정" : "삭제"}: channel=${cid} ${note.file || "(목차의 한 줄)"}`);
+  // 직접 바꾼 것만 이미 아는 것으로 친다. 멈춘 작업에서 바뀌어 아직 알리지 않은 것은 남겨 둔다.
+  const after = noteMap();
+  if (before && after && knownNotes) {
+    for (const [k, text] of after) if (before.get(k) !== text) knownNotes.set(k, text);
+    for (const k of before.keys()) if (!after.has(k)) knownNotes.delete(k);
+  }
+  shownNotes.delete(cid); // 번호가 달라졌을 수 있다. 예전 목록의 번호로 다른 기억을 건드리지 않게, 목록을 다시 보게 한다.
+  return m[1] === "edit"
+    ? `✏️ ${i + 1}번 기억을 고쳤어요: ${oneLine(m[3], 300)}${later}`
+    : `🗑️ 기억을 지웠어요. 되돌리려면 아래 내용을 다시 기억해 달라고 하세요.\n>>> ${note.text}${later}`;
+}
+
+// 마지막으로 알린 때의 기억 (이름 → 내용). 실행이 끝난 뒤와 견주어 달라진 것만 알린다.
+// 읽지 못했으면 null: 알림 때문에 하던 일이 실패하지 않게 한다.
+function noteMap() {
+  try {
+    return new Map(readNotes().map((n) => [n.file || `\0${n.text}`, n.text]));
+  } catch (e) {
+    log.warn(`기억 폴더를 읽지 못함: ${e?.message}`);
+    return null;
+  }
+}
+let knownNotes = noteMap();
+let lateNews = false; // 멈춘 작업에서 바뀐 기억이 있는데 아직 알리지 않았는지
+
+/** Claude Code가 알려 준 기억 폴더를 쓴다. 짐작한 곳과 달랐으면, 원래 있던 기억을 새것으로 알리지 않게 다시 읽어 둔다. */
+function useMemoryDir(dir) {
+  if (typeof dir !== "string" || !path.isAbsolute(dir) || path.relative(memoryDir, dir) === "") return;
+  memoryDir = path.resolve(dir);
+  knownNotes = noteMap();
+}
+
+/** 지난번에 알린 뒤로 달라진 기억을 한 줄씩 돌려준다. 저장 규칙은 부탁일 뿐이라, 실제로 바뀐 것을 봇이 직접 보고 알린다. */
+function noteNews({ stopped = false } = {}) {
+  const now = noteMap();
+  if (!now) return [];
+  if (!knownNotes) {
+    knownNotes = now;
+    return [];
+  }
+  const out = [];
+  let secret = false;
+  for (const [k, text] of now) {
+    if (knownNotes.get(k) === text) continue;
+    out.push(`${knownNotes.has(k) ? "🧠 기억을 고쳤어요" : "🧠 기억했어요"}: ${oneLine(redactText(gist(text)), 160)}`);
+    if (redactText(text) !== text) secret = true;
+  }
+  for (const [k, text] of knownNotes) if (!now.has(k)) out.push(`🧠 기억을 지웠어요: ${oneLine(redactText(gist(text)), 160)}`);
+  if (stopped) {
+    // 중단한 일의 답장은 올리지 않는 곳이 있으므로 다음 답변에서 알린다
+    if (out.length) lateNews = true;
+    return [];
+  }
+  knownNotes = now;
+  // 어느 채널의 일에서 바뀌었는지 알 수 없으면, 다른 채널의 내용을 여기에 올리지 않게 바뀌었다는 것만 알린다
+  if (out.length && (inFlight > 1 || lateNews)) out.splice(0, out.length, "🧠 기억이 바뀌었어요. 다른 채널이나 멈춘 작업에서 바뀐 것일 수 있어서 내용은 적지 않아요.");
+  lateNews = false;
+  if (out.length) out.push("기억을 보거나 고치려면 `!기억`");
+  if (secret) out.push("⚠️ 비밀값처럼 보이는 내용이 기억에 저장됐어요. `!기억`에서 번호를 보고 지워 주세요.");
+  return out;
+}
+
+/**
+ * 이번 실행에서 연 기억을 한 줄로. read = 파일 이름 → 읽은 순간의 내용.
+ * 읽은 뒤에 달라진 것(이번에 고쳤거나 다른 채널이 고친 것)은 뺀다: 읽지 않은 내용을 읽었다고 알리지 않게.
+ */
+function readLine(read, before) {
+  const now = noteMap();
+  const used = [...(read || [])].filter(([f, text]) => text !== undefined && text === now?.get(f) && text === before?.get(f)).map(([f]) => f);
+  if (!used.length) return [];
+  const more = used.length > 3 ? ` 외 ${used.length - 3}개` : "";
+  return [`🧠 읽은 기억: ${used.slice(0, 3).map((f) => oneLine(redactText(gist(now.get(f))), 80)).join(" · ")}${more}`];
+}
+
 // ── Claude 실행 ────────────────────────────────────────
 /**
  * Claude Code를 실행하고 { text, ok, rec }를 돌려준다.
@@ -1337,7 +1570,15 @@ export async function runClaude(cid, prompt, opts = {}) {
   }
   inFlight += 1;
   try {
-    return await runOnce(cid, prompt, opts);
+    const r = await runOnce(cid, prompt, opts);
+    if (["work", "schedule"].includes(opts.role ?? "work")) {
+      // 실패한 일도 그 전에 기억을 바꿨을 수 있다
+      const before = knownNotes;
+      const notes = noteNews({ stopped: r.cancelled });
+      if (r.rec) r.rec.notes = [...readLine(r.rec.read, before), ...notes];
+      else if (notes.length) r.text += `\n${notes.map((n) => `-# ${n}`).join("\n")}`;
+    }
+    return r;
   } finally {
     inFlight -= 1;
   }
@@ -1355,6 +1596,7 @@ async function runOnce(cid, prompt, opts) {
     role = "work",
     minimal = MINIMAL_TOOLS,
     guide = REPORT_GUIDE,
+    memory = true,
     retried = false,
   } = opts;
 
@@ -1378,6 +1620,8 @@ async function runOnce(cid, prompt, opts) {
   const note = resume && role === "work" ? liveNote(cid) : undefined;
   const noteText = sess.note;
   if (note) input = `${note}\n\n${input}`;
+
+  if (role === "schedule") input = `[예약 작업] 정해진 시간에 자동으로 시작한 일이라 사용자가 보고 있지 않다. 기억(메모리)에 새로 저장하지 마라.\n\n${input}`;
 
   // 디스코드에 올릴 수단이 있으면, 진행 상황을 받아 보기 위해 스트림 방식으로 실행한다.
   // 오너뿐 아니라 리뷰어·중재자가 일하는 모습도 보여준다. 요약은 예전처럼 결과만 한 번에 받는다.
@@ -1428,7 +1672,8 @@ async function runOnce(cid, prompt, opts) {
 
   // API 키가 있으면 구독 대신 API로 과금되므로 제거. 봇 토큰과 잠금 비밀값도 넘기지 않는다
   // (넘기면 Claude가 실행하는 명령이 환경변수에서 읽어 갈 수 있다).
-  const env = childEnv(process.env, { forClaude: true });
+  // 읽기 전용 역할에는 오래 남는 기억도 주지 않는다: 틀린 기억 하나 때문에 일한 쪽과 검토하는 쪽이 함께 틀리지 않게.
+  const env = childEnv(process.env, { forClaude: true, extra: memory ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } });
 
   let child;
   let timedOut = false;
@@ -1505,6 +1750,8 @@ async function runOnce(cid, prompt, opts) {
   const wantIntro = PROGRESS_INTRO && !opts.noIntro;
   let firstWords = "";
   let toolSeen = false;
+  const noteReads = new Map(); // 기억 파일을 여는 도구 호출 → 파일 이름
+  const notesRead = new Map(); // 실제로 읽은 기억 파일 → 그때의 내용
 
   const onLine = (line, c) => {
     let ev;
@@ -1513,7 +1760,9 @@ async function runOnce(cid, prompt, opts) {
     } catch {
       return; // JSON이 아닌 줄은 무시
     }
-    if (ev.type === "result") {
+    if (ev.type === "system" && ev.subtype === "init") {
+      if (memory) useMemoryDir(ev.memory_paths?.auto);
+    } else if (ev.type === "result") {
       resultEv = ev;
       c.stdin.end(); // 결과가 나왔으니 표준 입력을 닫아 프로세스가 끝나게 한다
       setTimeout(() => stopProc(c), 10_000).unref(); // 그래도 안 끝나면 정리 (이미 끝났으면 아무 일도 없음)
@@ -1524,11 +1773,15 @@ async function runOnce(cid, prompt, opts) {
           if (!toolSeen && wantIntro && firstWords) progress?.intro(firstWords);
           toolSeen = true;
           progress?.step(describeTool(b.name, b.input));
+          const file = b.name === "Read" && typeof b.input?.file_path === "string" ? path.resolve(WORKING_DIR, b.input.file_path) : "";
+          if (file && path.relative(memoryDir, path.dirname(file)) === "") noteReads.set(b.id, path.basename(file));
         } else if (b?.type === "text" && !ev.parent_tool_use_id) {
           if (!toolSeen) firstWords = b.text;
           progress?.say(b.text);
         }
       }
+    } else if (ev.type === "user" && Array.isArray(ev.message?.content)) {
+      for (const b of ev.message.content) if (b?.type === "tool_result" && !b.is_error && noteReads.has(b.tool_use_id)) notesRead.set(noteReads.get(b.tool_use_id), noteMap()?.get(noteReads.get(b.tool_use_id)));
     } else if (ev.type === "control_request") {
       onControl(ev, c).catch((e) => log.error(`승인 처리 중 오류: channel=${cid}`, e));
     } else if (ev.type === "control_cancel_request") {
@@ -1602,6 +1855,7 @@ async function runOnce(cid, prompt, opts) {
   }
 
   const rec = recordUsage(data, role);
+  rec.read = notesRead;
 
   if (resume && data.session_id) {
     const s = (sessions[cid] ??= {});
@@ -1649,10 +1903,10 @@ function contextHint(cid) {
   );
 }
 
-/** 실행 한 번의 뒷이야기: 거부된 도구와 사용량 */
+/** 실행 한 번의 뒷이야기: 달라진 기억, 거부된 도구, 사용량 */
 function usageParts(rec) {
   if (!rec) return [];
-  const out = [];
+  const out = [...(rec.notes || [])];
   if (rec.denied?.length) out.push(`🚫 권한이 없어 거부된 도구: ${rec.denied.join(", ")}`);
   if (SHOW_USAGE) out.push(`입력 ${fmtK(contextTokens(rec))} (캐시 ${fmtK(rec.cache_read)}) · 출력 ${fmtK(rec.output)} · ${rec.turns}턴`);
   return out;
@@ -2175,6 +2429,7 @@ export async function runReadonly(cid, prompt, { tools, model, maxTurns, role })
     role,
     minimal: true, // 읽기 전용 역할은 항상 적힌 도구만 불러옴 (쓰기 도구 자체가 없음)
     guide: false, // 리뷰어·중재자는 정해진 답변 형식을 따름
+    memory: false,
   });
   let warn = "";
   if (before !== null && (await gitSnapshot()) !== before) {
@@ -3087,9 +3342,9 @@ export function osLabel() {
 const KO_COMMANDS = {
   도움말: "!help", 검토: "!review", 예약: "!schedule", 맥락: "!context", 컨텍스트: "!context", 요약: "!compact",
   사용량: "!usage", 상태: "!status", 시스템: "!system", 보안: "!security", 중단: "!cancel", 취소: "!cancel",
-  초기화: "!reset", 기기: "!hosts", 잠금: "!lock", 잠금해제: "!unlock", 해제: "!unlock",
+  초기화: "!reset", 기억: "!memory", 기기: "!hosts", 잠금: "!lock", 잠금해제: "!unlock", 해제: "!unlock",
 };
-const KO_SUBCOMMANDS = { "!schedule": { 목록: "list", 삭제: "del" }, "!reset": { 전체: "all", 모두: "all" } };
+const KO_SUBCOMMANDS = { "!schedule": { 목록: "list", 삭제: "del" }, "!reset": { 전체: "all", 모두: "all" }, "!memory": { 목록: "list", 보기: "show", 수정: "edit", 삭제: "del" } };
 
 /** 한국어 느낌표 명령을 영어 명령으로 바꾼다. 해당 없으면 그대로 돌려준다. */
 export function normalizeCommand(text) {
@@ -3113,6 +3368,7 @@ const OPT_SUB = 1;
 const OPT_STRING = 3;
 const OPT_INTEGER = 4;
 const textOpt = (name, description, required = true) => ({ type: OPT_STRING, name, description, required, max_length: 4000 });
+const noteOpt = { type: OPT_INTEGER, name: "번호", description: "기억 목록의 번호", required: true, min_value: 1 };
 
 export function slashCommands({ totp = !!TOTP_SECRET, remote = REMOTE } = {}) {
   const list = [
@@ -3139,6 +3395,16 @@ export function slashCommands({ totp = !!TOTP_SECRET, remote = REMOTE } = {}) {
         { type: OPT_SUB, name: "추가", description: "예약을 추가해요", options: [textOpt("언제", "예: 매일 09:00 · 평일 18:30 · 월,수,금 07:00"), textOpt("작업", "그 시각에 시킬 일")] },
         { type: OPT_SUB, name: "목록", description: "이 채널의 예약을 보여줘요" },
         { type: OPT_SUB, name: "삭제", description: "예약을 지워요", options: [{ type: OPT_INTEGER, name: "번호", description: "예약 목록의 번호", required: true, min_value: 1 }] },
+      ],
+    },
+    {
+      name: "기억",
+      description: "대화가 바뀌어도 기억하고 있는 것을 보거나 고쳐요",
+      options: [
+        { type: OPT_SUB, name: "목록", description: "기억하고 있는 것을 번호와 함께 보여줘요" },
+        { type: OPT_SUB, name: "보기", description: "기억 하나를 끝까지 보여줘요", options: [noteOpt] },
+        { type: OPT_SUB, name: "수정", description: "기억을 새 내용으로 바꿔요", options: [noteOpt, textOpt("내용", "새로 적을 내용")] },
+        { type: OPT_SUB, name: "삭제", description: "기억을 지워요", options: [noteOpt] },
       ],
     },
     { name: "시스템", description: "이 PC의 상태(CPU, 메모리, 디스크)를 보여줘요" },
@@ -3170,6 +3436,10 @@ export function slashToText(name, opt, sub = null) {
       if (sub === "추가") return `!schedule ${String(opt("언제")).trim()} ${String(opt("작업")).trim()}`;
       if (sub === "삭제") return `!schedule del ${opt("번호")}`;
       return "!schedule list";
+    case "기억": {
+      const act = { 보기: "show", 수정: "edit", 삭제: "del" }[sub];
+      return act ? `!memory ${act} ${opt("번호")}${act === "edit" ? ` ${String(opt("내용")).trim()}` : ""}` : "!memory";
+    }
     case "시스템": return "!system";
     case "보안": return "!security";
     case "잠금해제": return `!unlock ${String(opt("코드")).trim()}`;
@@ -3195,7 +3465,7 @@ const HELP_CARD = new Card({
     { name: "⏰ 예약", value: "`!예약 [매일|평일|주말|월,수,금] HH:MM 할 일` 예약하기\n`!예약 목록` · `!예약 삭제 번호`" },
     {
       name: "💬 대화",
-      value: "`!맥락` 대화 길이 · `!요약 [남길 내용]` 요약하고 새로 이어가기\n`!초기화` 대화 처음부터 · `!초기화 전체` 중재 내용까지 지우기",
+      value: "`!맥락` 대화 길이 · `!요약 [남길 내용]` 요약하고 새로 이어가기\n`!초기화` 대화 처음부터 · `!초기화 전체` 중재 내용까지 지우기\n`!기억` 대화가 바뀌어도 기억하는 것 보기 · `!기억 수정 번호 내용` · `!기억 삭제 번호`",
     },
     { name: "📋 확인", value: "`!상태` 설정과 작업 상태 · `!사용량` Claude 사용량\n`!시스템` PC 상태 · `!보안` 보안 점검 · `!도움말` 이 목록" },
     ...(TOTP_SECRET
@@ -3509,6 +3779,7 @@ export async function handleMessage(msg) {
   if (text === "!cancel") {
     return msg.reply((await cancelRun(cid)) ? "🛑 작업을 중단했어요." : "실행 중인 작업이 없어요.");
   }
+  if (text === "!memory" || text.startsWith("!memory ")) return msg.reply(R(handleMemoryCmd(cid, text.slice("!memory".length).trim())));
   if (text === "!usage") return msg.reply(usageReport());
   if (text === "!context") return msg.reply(contextReport(cid));
   if (text === "!status") return msg.reply(statusReport(cid));
