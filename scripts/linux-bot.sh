@@ -127,7 +127,7 @@ proc_comm() {
 # 이 도구로 켠 것(절대 경로)과, 봇 폴더에서 npm start나 node bot.js로 켠 것을 모두 찾는다.
 bot_pids() {
   local pid args comm first cwd
-  for pid in $(pgrep -f 'bot\.js' 2>/dev/null); do
+  for pid in $(pgrep -f '(^|[ /])bot(\.js)?( |$)' 2>/dev/null); do
     args=$(proc_args "$pid")
     if [ -z "$args" ]; then continue; fi # 그 사이에 끝난 프로세스
     # node로 돌고 있는 것만 (npm이 띄운 'sh -c node bot.js' 같은 껍데기는 뺀다)
@@ -141,7 +141,7 @@ bot_pids() {
       ;;
     esac
     case "$args" in
-    *" bot.js" | *" ./bot.js")
+    *" bot.js" | *" ./bot.js" | *" bot" | *" ./bot")
       cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
       [ "$cwd" = "$BOT_DIR" ] && printf '%s\n' "$pid"
       ;;

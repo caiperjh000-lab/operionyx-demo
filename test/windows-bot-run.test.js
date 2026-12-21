@@ -199,3 +199,39 @@ test.after(async () => {
   }
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
+
+test("봇 폴더에서 'node .\\\\bot.js'나 'node bot'으로 켠 봇도 찾고, 하나 더 켜지 않는다", { skip, timeout: 300_000 }, async () => {
+  for (const [i, how] of [".\\bot.js", "bot"].entries()) {
+    const dir = makeBotDir(`봇 짧게 ${i}`);
+    const child = spawn(process.execPath, [how], { cwd: dir, stdio: "ignore", windowsHide: true });
+    try {
+      for (let n = 0; n < 100 && !fs.existsSync(path.join(dir, "started.json")); n++) await new Promise((ok) => setTimeout(ok, 100));
+      assert.equal(pidOf(manage(dir, "status")), child.pid, how);
+      assert.match(manage(dir, "start"), /봇이 이미 켜져 있습니다\./, how);
+    } finally {
+      child.kill();
+    }
+  }
+});
+
+test("관리자 권한으로 켜서 명령줄이 보이지 않는 봇은, 번호와 켜진 때가 맞으면 이 봇으로 친다", { skip, timeout: 120_000 }, () => {
+  const dir = makeBotDir("봇 관리자");
+  fs.writeFileSync(path.join(dir, "bot.pid"), "4242");
+  const probe = path.join(dir, "probe.ps1");
+  // 관리자 권한은 시험에서 얻을 수 없으므로, 윈도우가 알려주는 프로세스 목록만 가짜로 바꾼다
+  fs.writeFileSync(
+    probe,
+    [
+      ". (Join-Path $PSScriptRoot 'scripts\\windows-bot.ps1') lib",
+      "function Get-CimInstance {",
+      "  [pscustomobject]@{ ProcessId = $script:Id; CommandLine = $null; CreationDate = (Get-Date).AddMinutes($script:Ago) }",
+      "}",
+      "foreach ($case in @(@(4242, 0), @(4242, -30), @(4243, 0))) {",
+      "  $script:Id = $case[0]; $script:Ago = $case[1]",
+      "  Write-Output @(Get-BotProcess).Count",
+      "}",
+    ].join("\r\n"),
+  );
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", probe], { encoding: "utf8", windowsHide: true, timeout: 60_000 });
+  assert.deepEqual(r.stdout.trim().split(/\s+/), ["1", "0", "0"], `${r.stdout}${r.stderr}`);
+});

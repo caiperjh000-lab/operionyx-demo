@@ -427,6 +427,33 @@
         "test/memory-notes.test.js › 읽은 기억: 읽은 뒤에 다른 채널이 그 기억을 고쳤으면, 읽지 않은 새 내용을 읽었다고 알리지 않는다",
         "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
       ]
+    },
+    {
+      "task": "full-check",
+      "tests": [
+        "test/discord-glue.test.js › '입력하고 있어요': 일을 받으면 바로 켜고, 봇이 글을 올려 지워지면 곧바로 다시 켜고, 끝나면 더 켜지 않는다",
+        "test/discord-glue.test.js › '입력하고 있어요': 일하는 동안 봇 이름 아래에도 보이고, 끝나면 원래 글로 돌아온다",
+        "test/discord-glue.test.js › '입력하고 있어요': 켜지 못하면 까닭을 한 번만 기록하고, 일은 그대로 한다",
+        "test/discord-glue.test.js › 새 대화의 첫 작업을 중단해도, 다음 요청은 그 대화를 이어서 한다",
+        "test/discord-glue.test.js › 새 대화의 첫 작업이 시간 초과로 끊겨도, 다음 요청은 그 대화를 이어서 한다",
+        "test/discord-glue.test.js › 중단한 작업 도중에 !초기화를 했으면, 그 대화를 이어 가지 않는다",
+        "test/discord-glue.test.js › 실행이 오류로 끝나면 '(결과 없음)' 대신 까닭을 알려준다",
+        "test/install-scripts.test.js › 업데이트(윈도우): 새 버전을 받은 뒤 도중에 실패했으면, 다시 할 때 '이미 최신'이라 하고 끝내지 않고 이어서 한다",
+        "test/linux-bot-script.test.js › 업데이트: 새 버전을 받은 뒤 도중에 실패했으면, 다시 할 때 '이미 최신'이라 하고 끝내지 않고 이어서 한다",
+        "test/linux-bot-script.test.js › 봇 폴더에서 'node bot'이나 'node ./bot.js'로 켠 봇도 찾는다",
+        "test/long-request.test.js › 긴 검토 의견: 3,000자를 넘어도 오너·리뷰어·중재자에게 마지막 지적까지 그대로 넘긴다",
+        "test/remote.test.js › 윈도우에서 쓰는 꼴의 원격 접속도 알아본다 (ssh.exe, 역슬래시 경로, 따옴표로 감싼 경로)",
+        "test/settings.test.js › 켬·끔 설정에 오타가 있으면 말없이 끄지 않고, 켜지 않고 알려준다",
+        "test/settings.test.js › 켬·끔 설정: 쓰던 값은 대소문자와 상관없이 그대로 되고, 비워 두면 기본값이다",
+        "test/settings.test.js › 숫자 설정: 비워 두면 기본값, 숫자가 아니거나 범위를 벗어나면 켜지 않고 알려준다",
+        "test/settings.test.js › 검토·중재 방식: 대소문자는 가리지 않고, 모르는 값이면 켜지 않고 알려준다",
+        "test/settings.test.js › 모든 셸 명령을 뜻하는 Bash(*)는 Bash와 똑같이 다룬다",
+        "test/setup.test.js › .env 고쳐 쓰기: 같은 항목이 두 번 적혀 있으면 모두 고친다 (봇은 마지막 것을 읽는다)",
+        "test/setup.test.js › .env 고쳐 쓰기: 작은따옴표가 든 윈도우 경로도 그대로 읽힌다",
+        "test/setup.test.js › 토큰을 받은 뒤 위쪽 화살표를 눌러도 토큰이 화면에 다시 나오지 않는다",
+        "test/windows-bot-run.test.js › 봇 폴더에서 'node .\\\\bot.js'나 'node bot'으로 켠 봇도 찾고, 하나 더 켜지 않는다",
+        "test/windows-bot-run.test.js › 관리자 권한으로 켜서 명령줄이 보이지 않는 봇은, 번호와 켜진 때가 맞으면 이 봇으로 친다"
+      ]
     }
   ],
   "reasons": {
@@ -519,7 +546,8 @@
         "test/linux-bot-script.test.js › 설치·설정 도우미: 패키지 목록(package.json)이 바뀌었으면 패키지를 다시 맞춘다",
         "test/linux-bot-script.test.js › 설치·설정 도우미: 다른 폴더의 봇이 자동 시작으로 등록돼 있으면, 묻지 않고 진행할 때에도 바꿔 등록하지 않는다",
         "test/linux-bot-script.test.js › 설치·설정 도우미: 물어볼 수 없으면, 자동 시작이 등록된 봇도 켜지 않는다",
-        "test/linux-bot-script.test.js › 설치·설정 도우미: 봇이 켜지지 않으면 끝났다고 하지 않고, 1로 끝난다"
+        "test/linux-bot-script.test.js › 설치·설정 도우미: 봇이 켜지지 않으면 끝났다고 하지 않고, 1로 끝난다",
+        "test/linux-bot-script.test.js › 봇 폴더에서 'node bot'이나 'node ./bot.js'로 켠 봇도 찾는다"
       ],
       "리눅스·macOS에서만 (bash, pgrep, git 필요)": [
         "test/linux-bot-script.test.js › 업데이트: git으로 받은 폴더가 아니면 한 줄 설치로 바꾸는 방법을 알려준다",
@@ -527,7 +555,8 @@
         "test/linux-bot-script.test.js › 한 줄 설치: 봇을 내려받고 설치·설정 도우미로 이어진다",
         "test/linux-bot-script.test.js › 한 줄 설치: 압축 파일로 받아 쓰던 폴더는 설정과 기록을 그대로 두고 새 버전으로 바꾼다",
         "test/linux-bot-script.test.js › 한 줄 설치: 봇과 상관없는 폴더는 건드리지 않고, 물어볼 수 없으면 쓰던 폴더도 바꾸지 않는다",
-        "test/linux-bot-script.test.js › 한 줄 설치: 바꾸다가 끊긴 폴더는 이어서 바꾸고, 받아 오지 못하면 처음대로 돌려놓는다"
+        "test/linux-bot-script.test.js › 한 줄 설치: 바꾸다가 끊긴 폴더는 이어서 바꾸고, 받아 오지 못하면 처음대로 돌려놓는다",
+        "test/linux-bot-script.test.js › 업데이트: 새 버전을 받은 뒤 도중에 실패했으면, 다시 할 때 '이미 최신'이라 하고 끝내지 않고 이어서 한다"
       ],
       "확인용 서버(CI)의 리눅스에서, systemd 사용자 서비스를 쓸 수 있을 때만": [
         "test/linux-bot-script.test.js › 자동 시작 등록 → systemd가 봇을 켬 → 끄기 → 등록 해제"
@@ -559,7 +588,10 @@
         "test/windows-bot-run.test.js › 봇이 늦게 뜨는 PC에서 다시 켜도, 앞에 켰을 때의 로그를 보고 켜지지 않았다고 하지 않는다",
         "test/windows-bot-run.test.js › manage.bat을 열 때 cmd가 내는 오류 글이 없다",
         "test/windows-bot-run.test.js › 준비가 안 됐으면 켜지 않고 무엇을 해야 하는지 알려준다",
-        "test/check-tests.test.js › 도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘도, 처음 넣는 변경으로 잘못 알고 통과시키지 않는다"
+        "test/check-tests.test.js › 도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘도, 처음 넣는 변경으로 잘못 알고 통과시키지 않는다",
+        "test/install-scripts.test.js › 업데이트(윈도우): 새 버전을 받은 뒤 도중에 실패했으면, 다시 할 때 '이미 최신'이라 하고 끝내지 않고 이어서 한다",
+        "test/windows-bot-run.test.js › 봇 폴더에서 'node .\\\\bot.js'나 'node bot'으로 켠 봇도 찾고, 하나 더 켜지 않는다",
+        "test/windows-bot-run.test.js › 관리자 권한으로 켜서 명령줄이 보이지 않는 봇은, 번호와 켜진 때가 맞으면 이 봇으로 친다"
       ]
     },
     "env": {
@@ -637,7 +669,15 @@
         "test/memory-notes.test.js › 기억 알림: 검토를 붙인 작업을 도중에 멈추면, 바뀐 기억이 있다는 것을 다음 답변에서 알리되 내용은 적지 않는다",
         "test/memory-notes.test.js › 읽은 기억: 일하면서 연 기억을 답변 아래에 알리고, 열지 못했거나 이번에 고친 것과 목차는 알리지 않는다",
         "test/memory-notes.test.js › 읽은 기억: 읽은 뒤에 다른 채널이 그 기억을 고쳤으면, 읽지 않은 새 내용을 읽었다고 알리지 않는다",
-        "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
+        "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다",
+        "test/discord-glue.test.js › '입력하고 있어요': 일을 받으면 바로 켜고, 봇이 글을 올려 지워지면 곧바로 다시 켜고, 끝나면 더 켜지 않는다",
+        "test/discord-glue.test.js › '입력하고 있어요': 일하는 동안 봇 이름 아래에도 보이고, 끝나면 원래 글로 돌아온다",
+        "test/discord-glue.test.js › '입력하고 있어요': 켜지 못하면 까닭을 한 번만 기록하고, 일은 그대로 한다",
+        "test/discord-glue.test.js › 새 대화의 첫 작업을 중단해도, 다음 요청은 그 대화를 이어서 한다",
+        "test/discord-glue.test.js › 새 대화의 첫 작업이 시간 초과로 끊겨도, 다음 요청은 그 대화를 이어서 한다",
+        "test/discord-glue.test.js › 중단한 작업 도중에 !초기화를 했으면, 그 대화를 이어 가지 않는다",
+        "test/discord-glue.test.js › 실행이 오류로 끝나면 '(결과 없음)' 대신 까닭을 알려준다",
+        "test/long-request.test.js › 긴 검토 의견: 3,000자를 넘어도 오너·리뷰어·중재자에게 마지막 지적까지 그대로 넘긴다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
@@ -707,7 +747,8 @@
         "test/long-request.test.js › 긴 요청: 그보다 훨씬 길면 가운데만 줄이고, 처음과 끝은 남긴다",
         "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다",
         "test/long-request.test.js › 긴 답변: 파일을 바꾸지 않은 요청에서는 오너의 답변이 검토 대상이므로, 3,000자를 넘어도 끝까지 넘긴다",
-        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다"
+        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다",
+        "test/long-request.test.js › 긴 검토 의견: 3,000자를 넘어도 오너·리뷰어·중재자에게 마지막 지적까지 그대로 넘긴다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",

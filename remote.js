@@ -104,15 +104,18 @@ const REMOTE_TOOLS = new Set(["ssh", "scp", "sftp", "rsync", "ssh-copy-id", "ssh
 /** 명령의 첫 낱말이 다른 기기에 접속하는 도구인지 (대략적으로). */
 export function looksRemote(command) {
   const first = String(command ?? "").trim().split(/\s+/)[0] || "";
-  return REMOTE_TOOLS.has(first.replace(/^.*\//, ""));
+  return REMOTE_TOOLS.has(first.replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase());
 }
 
 // 명령이 시작되는 자리: 맨 앞, 명령을 잇는 기호 뒤, 다른 명령을 대신 실행해 주는 낱말 뒤, 셸의 -c 뒤
+// 윈도우에서는 ssh.exe로도, 역슬래시 경로로도, 빈칸이 든 경로를 따옴표로 감싸서도 부른다. 대소문자도 가리지 않는다.
+const REMOTE_NAME = "(?:ssh|scp|sftp|rsync|ssh-copy-id|sshpass|mosh|telnet)(?:\\.exe)?";
 const REMOTE_ANYWHERE = new RegExp(
   "(?:(?:^|[;&|(){}\\n`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*" + // 맨 앞이거나 명령을 잇는 기호 뒤 (앞에 붙인 환경변수 지정 포함)
     "|\\b(?:sudo|env|exec|nohup|command|xargs|time|setsid|stdbuf|nice|timeout)(?:\\s+(?:-\\S+|\\d\\S*|\\w+=\\S*))*\\s" + // 대신 실행해 주는 낱말(과 그 옵션) 뒤
-    "|\\s-l?c\\s+['\"]?)" + // 셸의 -c 뒤
-    "\\s*(?:[\\w./~-]*/)?(?:ssh|scp|sftp|rsync|ssh-copy-id|sshpass|mosh|telnet)(?=\\s|$)",
+    "|\\s(?:-l?c|-command|/{1,2}c)\\s+['\"]?)" + // 셸의 -c 뒤 (윈도우: cmd /c, powershell -Command)
+    `\\s*(?:(?:[\\w.:/\\\\~-]*[/\\\\])?${REMOTE_NAME}|"(?:[^"]*[/\\\\])?${REMOTE_NAME}"|'(?:[^']*[/\\\\])?${REMOTE_NAME}')(?=\\s|$)`,
+  "i",
 );
 
 /**

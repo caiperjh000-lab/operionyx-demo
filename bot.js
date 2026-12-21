@@ -91,13 +91,24 @@ function fail(msg) {
 }
 
 const str = (name, def = "") => (E[name] ?? def).trim();
-function int(name, def) {
-  const raw = str(name, String(def));
-  const n = Number.parseInt(raw, 10);
-  if (Number.isNaN(n)) fail(`${name}의 값 '${raw}'은(는) 숫자가 아닙니다.`);
+const MAX_SEC = 2_000_000; // 타이머가 셀 수 있는 가장 긴 시간(약 24일). 이보다 길면 곧바로 울린다
+// 비워 둔 항목은 기본값으로 본다. '30분'처럼 숫자가 아닌 글자가 섞이면 30으로 읽지 않고 알린다.
+function int(name, def, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  const raw = str(name) || String(def);
+  if (!/^-?\d+$/.test(raw)) fail(`${name}의 값 '${raw}'은(는) 숫자가 아닙니다. 단위나 쉼표 없이 숫자만 적으세요.`);
+  const n = Number(raw);
+  if (n < min || n > max) fail(`${name}의 값 '${raw}'은(는) 쓸 수 없습니다. ${min} 이상${max < Number.MAX_SAFE_INTEGER ? ` ${max} 이하` : ""}의 숫자를 적으세요.`);
   return n;
 }
-const bool = (name, def) => ["1", "true", "yes", "on"].includes(str(name, String(def)).toLowerCase());
+/** 정해 둔 낱말 가운데 하나. 비워 두면 기본값, 모르는 낱말이면 켜지 않는다 (오타를 다른 뜻으로 받아들이지 않게). */
+function choice(name, def, words) {
+  const raw = str(name) || def;
+  const v = raw.toLowerCase();
+  if (!words.includes(v)) fail(`${name}의 값 '${raw}'을(를) 알 수 없습니다. ${words.join(", ")} 가운데 하나를 적으세요.`);
+  return v;
+}
+// 보안 장치도 이것으로 켜고 끈다: 오타 하나로 말없이 꺼지면 안 된다
+const bool = (name, def) => ["on", "true", "yes", "1"].includes(choice(name, String(def), ["on", "off", "true", "false", "yes", "no", "1", "0"]));
 // 디스코드 ID는 자릿수가 커서 숫자로 바꾸면 값이 깨진다. 항상 문자열로 다룬다.
 const ids = (name) => new Set(str(name).split(",").map((x) => x.trim()).filter(Boolean));
 
@@ -144,22 +155,22 @@ const CLAUDE_EXTRA_ARGS = shellSplit(str("CLAUDE_EXTRA_ARGS"));
 }
 const PERMISSION_MODE = str("PERMISSION_MODE", "acceptEdits");
 const ALLOWED_TOOLS = str("ALLOWED_TOOLS", "Read,Edit,Write,Glob,Grep");
-const MAX_TURNS = str("MAX_TURNS", "30");
-const TIMEOUT_SEC = int("TIMEOUT_SEC", 900);
+const MAX_TURNS = int("MAX_TURNS", 30, { min: 1 });
+const TIMEOUT_SEC = int("TIMEOUT_SEC", 900, { min: 1, max: MAX_SEC });
 const TIMEZONE = str("TIMEZONE", "Asia/Seoul");
 
 // 리뷰어 에이전트
-const REVIEW_MODE = str("REVIEW_MODE", "command"); // off | command | always
+const REVIEW_MODE = choice("REVIEW_MODE", "command", ["off", "command", "always"]);
 // 검토·수정은 횟수를 정해 두지 않고 진전이 있는 동안 계속한다.
 // 이 값은 그래도 끝나지 않을 때를 대비한 안전 상한(오너가 고치는 최대 횟수)이다.
 const REVIEW_ROUNDS = int("REVIEW_ROUNDS", 5);
 export const REVIEW_TOOLS = str("REVIEW_TOOLS", "Read,Glob,Grep");
 export const REVIEW_MODEL = str("REVIEW_MODEL", "sonnet");
-const REVIEW_MAX_TURNS = str("REVIEW_MAX_TURNS", "15");
+const REVIEW_MAX_TURNS = int("REVIEW_MAX_TURNS", 15, { min: 1 });
 const REVIEW_SKIP_IF_NO_CHANGES = bool("REVIEW_SKIP_IF_NO_CHANGES", true);
 
 // 중재자 에이전트: 오너와 리뷰어가 합의하지 못하면 판정을 내림 (읽기 전용)
-const ARBITER_MODE = str("ARBITER_MODE", "on"); // on | off
+const ARBITER_MODE = bool("ARBITER_MODE", true) ? "on" : "off";
 // 어떤 때 중재자를 부를지 (쉼표로 여러 개). 안전 상한(REVIEW_ROUNDS)에 이르면 이 설정과 상관없이 부른다.
 //   no_progress (진전없음)  : 오너가 고쳤는데 리뷰어의 앞선 지적이 하나도 해결되지 않음
 //   rebuttal    (반박)      : 리뷰어가 반박에 답했는데도 오너가 다시 고치지 않고 거부함
@@ -183,7 +194,7 @@ try {
 }
 const ARBITER_MODEL = str("ARBITER_MODEL"); // 비우면 Claude Code 기본값
 const ARBITER_TOOLS = str("ARBITER_TOOLS", "Read,Glob,Grep");
-const ARBITER_MAX_TURNS = str("ARBITER_MAX_TURNS", "15");
+const ARBITER_MAX_TURNS = int("ARBITER_MAX_TURNS", 15, { min: 1 });
 // FIX 판정 뒤 오너의 최종 수정이 판정대로 됐는지 확인 (읽기 전용)
 const VERIFY_FINAL_FIX = bool("VERIFY_FINAL_FIX", true);
 // 확인 결과 빠진 항목이 있으면 오너가 다시 고친다. 이 값은 그 안전 상한(최종 수정 최대 횟수)이다.
@@ -247,10 +258,13 @@ export function diffExcludes(rules) {
   return out;
 }
 
+/** 모든 셸 명령을 허용하는 규칙인지: Bash, 그리고 같은 뜻인 Bash(*) · Bash(:*) */
+const isAnyBash = (t) => /^Bash(?:\(\s*:?\*?\s*\))?$/.test(t);
+
 /** 읽기 전용 역할의 도구 목록에 쓰기 수단이 섞여 있으면 시작을 거부. */
 function checkReadonly(name, tools) {
   for (const t of splitTools(tools)) {
-    if (WRITE_TOOLS.includes(t.split("(")[0]) || t === "Bash") {
+    if (WRITE_TOOLS.includes(t.split("(")[0]) || isAnyBash(t)) {
       fail(
         `${name}에 쓰기 가능한 도구 '${t}'가 들어 있습니다. ` +
           "리뷰어·중재자는 읽기 전용이어야 합니다. " +
@@ -282,7 +296,7 @@ const PROGRESS_INTERVAL_MS = 3000; // 상태 메시지를 고치는 최소 간�
 const PROGRESS_STEPS = 5; // 상태 메시지에 보여줄 최근 단계 수
 // 작업 진행 상황: 작업이 길어지면 이 시간(초)마다 봇이 먼저 진행 상황을 새 메시지로 알림 (0 = 끔)
 // 상태 메시지는 고치기만 해서 알림이 오지 않지만, 작업 진행 상황은 새 메시지라 휴대폰에 알림이 온다.
-const PROGRESS_REPORT_SEC = int("PROGRESS_REPORT_SEC", 120);
+const PROGRESS_REPORT_SEC = int("PROGRESS_REPORT_SEC", 120, { max: MAX_SEC });
 
 // 작업을 시작하면서 오너가 한 첫 마디(무엇을 하려는지)를 곧바로 올림 (on | off)
 // 도구를 써서 실제 작업으로 이어질 때만 올리고, 바로 답하는 질문에는 올리지 않는다.
@@ -302,7 +316,7 @@ export const PERSONA = {
 // 채팅 승인: 허용 목록에 없는 명령을 디스코드 버튼으로 허용·거부 (on | off, 기본 off)
 // 켜면 허용된 디스코드 계정이 '허용'을 눌러 PC에서 어떤 명령이든 실행시킬 수 있게 된다.
 const APPROVALS = bool("APPROVALS", false);
-const APPROVAL_TIMEOUT_SEC = int("APPROVAL_TIMEOUT_SEC", 300); // 이 시간 안에 누르지 않으면 거부
+const APPROVAL_TIMEOUT_SEC = int("APPROVAL_TIMEOUT_SEC", 300, { max: MAX_SEC }); // 이 시간 안에 누르지 않으면 거부
 const APPROVAL_MAX_CHARS = 1500; // 승인 화면에 다 보여줄 수 없는 긴 요청은 묻지 않고 거부
 // 예약 시각에 같은 채널의 앞선 예약 작업이 아직 돌고 있을 때: skip(건너뜀) | queue(끝나면 실행)
 const SCHEDULE_OVERLAP = str("SCHEDULE_OVERLAP", "skip");
@@ -312,7 +326,7 @@ const REPORT_GUIDE = bool("REPORT_GUIDE", true);
 /** 오너에게 알려줄 셸 명령 허용 범위 (ALLOWED_TOOLS에서 뽑음) */
 export function shellScopeText(tools, approvals = false) {
   const list = splitTools(tools);
-  if (list.includes("Bash")) return "셸 명령: 모든 명령을 실행할 수 있다.";
+  if (list.some(isAnyBash)) return "셸 명령: 모든 명령을 실행할 수 있다.";
   const rules = list.map((t) => (t.match(/^Bash\((.*)\)$/) || [])[1]).filter(Boolean);
   if (!rules.length && !approvals) return "셸 명령: 이 봇에서는 셸 명령을 쓸 수 없다. 조회나 실행을 시도하지 말고, 필요하면 무엇을 허용해야 하는지 안내해라.";
   if (approvals) {
@@ -455,7 +469,7 @@ if (REMOTE) {
   }
   if (!APPROVALS) fail("REMOTE=on은 채팅 승인(APPROVALS=on)이 있어야 켤 수 있습니다. 다른 기기에서 실행하는 명령은 하나하나 승인을 받습니다.");
   if (SANDBOX) fail("REMOTE=on과 SANDBOX=true는 함께 쓸 수 없습니다. 샌드박스가 ssh 키와 네트워크를 막기 때문입니다.");
-  const open = splitTools(ALLOWED_TOOLS).filter((t) => t === "Bash" || /^Bash\(\s*(ssh|scp|sftp|rsync|mosh|telnet)\b/.test(t));
+  const open = splitTools(ALLOWED_TOOLS).filter((t) => isAnyBash(t) || mentionsRemote((t.match(/^Bash\((.*)\)$/) || [])[1]?.replace(/:\*$/, " *")));
   if (open.length) {
     fail(`REMOTE=on일 때는 ALLOWED_TOOLS에 ${open.join(", ")}을(를) 둘 수 없습니다. 다른 기기에 접속하는 명령은 승인을 거쳐야 하는데, 허용 목록에 있으면 묻지 않고 실행됩니다.`);
   }
@@ -507,7 +521,7 @@ if (TOTP_SECRET) {
   }
 }
 
-if (splitTools(ALLOWED_TOOLS).includes("Bash")) {
+if (splitTools(ALLOWED_TOOLS).some(isAnyBash)) {
   console.warn(
     "[경고] ALLOWED_TOOLS에 범위 없는 Bash가 있어 오너가 어떤 셸 명령이든 묻지 않고 실행합니다. " +
       "Bash(npm test *)처럼 범위를 지정하거나, SANDBOX=true로 샌드박스를 켜세요.",
@@ -1699,6 +1713,7 @@ async function runOnce(cid, prompt, opts) {
   const ended = new AbortController(); // 프로세스가 끝나면 열려 있는 승인 요청을 닫는다
   const asks = new Map(); // 요청 ID → 그 요청을 취소하는 함수
   let resultEv = null;
+  let startedId = ""; // Claude Code가 시작하면서 알려준 대화 ID
 
   const sendLine = (c, obj) => {
     if (c.stdin.writable) c.stdin.write(JSON.stringify(obj) + "\n");
@@ -1762,6 +1777,7 @@ async function runOnce(cid, prompt, opts) {
     }
     if (ev.type === "system" && ev.subtype === "init") {
       if (memory) useMemoryDir(ev.memory_paths?.auto);
+      startedId = ev.session_id || "";
     } else if (ev.type === "result") {
       resultEv = ev;
       c.stdin.end(); // 결과가 나왔으니 표준 입력을 닫아 프로세스가 끝나게 한다
@@ -1810,15 +1826,23 @@ async function runOnce(cid, prompt, opts) {
   }
   const { code, stdout, stderr } = res;
   const count = () => child?.pid && countRun(role); // 아래에서, 대화가 사라져 아무것도 하지 못한 시도만 빼고 센다
+  // 새 대화의 첫 작업이 도중에 끊겨도, 다음에 "계속해줘"라고 하면 그 대화를 이어 가게 ID를 적어 둔다
+  const keepStarted = () => {
+    if (!resume || sess.id || !startedId) return;
+    (sessions[cid] ??= {}).id = startedId;
+    trySave(SESSIONS_FILE, sessions);
+  };
 
   if (cancelled.has(cid)) {
     count();
+    keepStarted();
     cancelled.delete(cid);
     return { text: "🛑 중단됨", ok: false, rec: null, cancelled: true };
   }
   if (timedOut && !resultEv) {
     count();
-    return { text: `⏱️ ${TIMEOUT_SEC}초 시간 초과로 중단했어요.`, ok: false, rec: null };
+    keepStarted();
+    return { text: `⏱️ ${TIMEOUT_SEC}초 시간 초과로 중단했어요.${resume && role !== "summary" ? " 이어서 하려면 '계속해줘'라고 보내세요." : ""}`, ok: false, rec: null };
   }
 
   // 저장된 세션이 사라졌으면(만료·삭제) 세션을 버리고 새로 한 번 더 시도.
@@ -1877,7 +1901,11 @@ async function runOnce(cid, prompt, opts) {
     text = (text ? text + "\n" : "") + `최대 턴 수(${maxTurns})에 도달해서 멈췄어요. 이어서 하려면 '계속해줘'라고 보내세요.`;
   }
   const empty = !text.trim();
-  if (empty) text = "(결과 없음)";
+  if (empty && data.is_error) {
+    // 답 없이 오류로 끝났으면 까닭을 알려준다: Claude Code가 알려준 오류, 없으면 오류 출력
+    const why = (Array.isArray(data.errors) ? data.errors.filter((e) => typeof e === "string").join("\n") : "").trim() || stderr.trim();
+    text = `실행이 오류로 끝났어요.${why ? `\n\`\`\`${R(why).slice(-1500)}\`\`\`` : ""}`;
+  } else if (empty) text = "(결과 없음)";
   if (data.is_error) return { text: "⚠️ " + text, ok: false, rec };
   return { text, ok: true, rec, empty };
 }
@@ -2283,6 +2311,8 @@ const clipMiddle = (text, n) => {
 };
 /** 오너의 보고를 줄인다. 파일을 바꾸지 않은 요청에서는 답변 자체가 검토 대상이므로, 변경 내역만큼 길게 끝까지 넘긴다. */
 const clipReport = (text, answerOnly) => (answerOnly ? clipMiddle(text, Math.max(REPORT_MAX_CHARS, REVIEW_DIFF_MAX_CHARS)) : clip(text));
+/** 검토 의견과 그에 대한 반박을 줄인다. 지적은 목록이라 끝이 잘리면 마지막 지적이 말없이 사라진다. 그래서 길게, 처음과 끝을 남긴다. */
+const clipReview = (text) => clipReport(text, true);
 /**
  * 다른 역할에 넘길 요청을 줄인다. 뒤에 붙은 첨부 이미지의 위치는 자르지 않는다.
  * 꼭 지킬 조건은 요청 끝에 적는 일이 많다. 끝이 잘리면 리뷰어가 조건을 어긴 작업을 승인하거나,
@@ -2556,7 +2586,7 @@ export async function arbitrate(cid, task, report, review, reason, post, { resum
       reason,
       task: clipTask(task),
       report: clipReport(report, textOnly),
-      review: clip(review),
+      review: clipReview(review),
       changes: textOnly ? TEXT_ONLY_CHANGES : await gitChangesText(base),
     }),
     { tools: ARBITER_TOOLS, model: ARBITER_MODEL, maxTurns: ARBITER_MAX_TURNS, role: "arbiter" },
@@ -2704,14 +2734,14 @@ async function reviewLoop(cid, task, post, { resume, model, role, explicit = fal
     const prompt = isReply
       ? rebuttalPrompt({
           task: clipTask(task),
-          prevReview: clip(rebutted),
-          rebuttal: clip(owner.text),
+          prevReview: clipReview(rebutted),
+          rebuttal: clipReview(owner.text),
           changes: await changesText(),
         })
       : isRecheck
         ? reReviewPrompt({
             task: clipTask(task),
-            prevReview: clip(prevReview),
+            prevReview: clipReview(prevReview),
             report: clipReport(owner.text, textOnly),
             changes: await changesText(),
           })
@@ -2745,7 +2775,7 @@ async function reviewLoop(cid, task, post, { resume, model, role, explicit = fal
     const snap = await gitSnapshot(base);
     const fix = isReply ? fixAfterReplyPrompt : fixPrompt;
     const answerNote = textOnly ? ANSWER_NOTE : "";
-    owner = await ownerRun(cid, answerNote + fix({ review: clip(review.text) }), { resume, model, role, task });
+    owner = await ownerRun(cid, answerNote + fix({ review: clipReview(review.text) }), { resume, model, role, task });
     if (owner.cancelled) return "cancelled";
     fixes += 1;
     stats.fixes = fixes;
@@ -3631,7 +3661,7 @@ export function settingsSummary() {
 export function securityReport(now = Date.now()) {
   const ok = (v, good, bad) => `${v ? "✅" : "⚠️"} ${v ? good : bad}`;
   const tools = splitTools(ALLOWED_TOOLS);
-  const anyBash = tools.includes("Bash");
+  const anyBash = tools.some(isAnyBash);
   const hasShell = anyBash || tools.some((t) => t.startsWith("Bash(")) || APPROVALS;
   const loose = isLooseFile(ENV_FILE);
   const checks = [
@@ -4030,6 +4060,34 @@ async function start() {
   });
   let closing = false; // 끄는 중 (종료 신호를 받은 뒤)
 
+  // 봇 이름 아래에 보이는 글. 일하는 동안에는 '입력하고 있어요'로 바꾼다: 채널의 표시는 봇이 글을 올릴 때마다
+  // 잠깐 사라지고 그 채널을 열어 두었을 때만 보이지만, 이 글은 그대로 남는다.
+  const IDLE_TEXT = "메시지를 보내면 일을 시작해요 · /도움말";
+  const WORKING_TEXT = "✍️ 입력하고 있어요… (작업 중)";
+  let working = 0; // 지금 하고 있는 일의 수
+  let presence = { text: "", at: 0, timer: null };
+  const showPresence = () => {
+    if (presence.timer || !client.isReady()) return;
+    const text = working > 0 ? WORKING_TEXT : IDLE_TEXT;
+    if (text === presence.text) return;
+    // 디스코드는 20초에 다섯 번까지만 바꾸게 한다. 5초에 한 번만 바꾸고, 그사이의 변화는 마지막 것만 보여준다
+    const wait = presence.at + 5000 - Date.now();
+    if (wait > 0) {
+      presence.timer = setTimeout(() => {
+        presence.timer = null;
+        showPresence();
+      }, wait);
+      return;
+    }
+    presence.text = text;
+    presence.at = Date.now();
+    try {
+      client.user.setPresence({ status: "online", activities: [{ name: "도움말", type: ActivityType.Custom, state: text }] });
+    } catch (e) {
+      log.warn(`봇 상태 글을 올리지 못했어요: ${e?.message}`); // 못 해도 동작에는 영향 없음
+    }
+  };
+
   /**
    * 채널에 '○○ 님이 입력하고 있어요' 표시를 켠다. 돌려주는 함수를 부르면 멈춘다.
    * 표시는 10초쯤 유지되므로 끝날 때까지 주기적으로 다시 보낸다.
@@ -4039,13 +4097,25 @@ async function start() {
     let stopped = false;
     let paused = false;
     let kickTimer = null;
+    let warned = false;
+    const show = () =>
+      channel.sendTyping().catch((e) => {
+        // 켜지 못해도 일은 그대로 한다. 까닭은 작업마다 한 번만 남긴다
+        if (!warned) log.warn(`'입력하고 있어요' 표시를 켜지 못했어요: channel=${channel.id} ${e?.message}`);
+        warned = true;
+      });
     const tick = () => {
-      if (!stopped && !paused) channel.sendTyping().catch(() => {});
+      if (!stopped && !paused) show();
     };
+    working += 1;
+    showPresence();
     tick();
     const timer = setInterval(tick, 8000);
     const stop = () => {
+      if (stopped) return;
       stopped = true;
+      working -= 1;
+      showPresence();
       clearInterval(timer);
       clearTimeout(kickTimer);
     };
@@ -4057,7 +4127,7 @@ async function start() {
     };
     // 지금 바로 표시를 켜고, 디스코드에 전달될 때까지 기다린다.
     // 긴 답변의 조각 사이에 쓴다. 기다렸다가 다음 조각을 보내므로 순서가 뒤바뀌지 않는다.
-    stop.now = () => (stopped ? Promise.resolve() : channel.sendTyping().catch(() => {}));
+    stop.now = () => (stopped ? Promise.resolve() : show());
     // 답변을 올린 뒤 조금 기다렸다가, 아직 작업 중일 때만 다시 켠다.
     // (마지막 답변이었다면 그 사이에 stop()이 불려서 다시 켜지지 않는다)
     stop.kick = () => {
@@ -4065,7 +4135,7 @@ async function start() {
       kickTimer = setTimeout(() => {
         paused = false;
         tick();
-      }, 1500);
+      }, 300);
     };
     return stop;
   };
@@ -4240,6 +4310,11 @@ async function start() {
     }
   };
 
+  // 연결이 끊겨 새로 접속하면 디스코드가 이 글을 잊으므로 다시 올린다
+  client.on(Events.ShardReady, () => {
+    presence.text = "";
+    showPresence();
+  });
   client.once(Events.ClientReady, (c) => {
     log.info(
       `로그인: ${c.user.tag} (허용 사용자 ${ALLOWED_USER_IDS.size}명, 예약 ${schedules.length}개, ` +
@@ -4248,12 +4323,7 @@ async function start() {
     );
     log.info(`스케줄러 시작 (${TIMEZONE})`);
     console.log(settingsSummary());
-    // 봇 이름 아래에 사용법 한 줄을 보여준다 (못 해도 동작에는 영향 없음)
-    try {
-      c.user.setPresence({ status: "online", activities: [{ name: "도움말", type: ActivityType.Custom, state: "메시지를 보내면 일을 시작해요 · /도움말" }] });
-    } catch (e) {
-      log.warn(`봇 상태 글을 올리지 못했어요: ${e?.message}`);
-    }
+    showPresence();
     // 슬래시(/) 명령어 등록. 모든 서버와 DM에서 보인다 (바뀐 내용이 디스코드에 보이기까지 조금 걸릴 수 있음).
     c.application.commands
       .set(slashCommands())
