@@ -424,6 +424,7 @@
         "test/memory-notes.test.js › 기억 알림: 검토를 붙인 작업을 도중에 멈추면, 바뀐 기억이 있다는 것을 다음 답변에서 알리되 내용은 적지 않는다",
         "test/memory-notes.test.js › 기억 목록: 목차에 없어서 봇이 떠올리지 못할 수 있는 기억을 표시하고, 고치면 목차에 들어가 표시가 사라진다",
         "test/memory-notes.test.js › 읽은 기억: 일하면서 연 기억을 답변 아래에 알리고, 열지 못했거나 이번에 고친 것과 목차는 알리지 않는다",
+        "test/memory-notes.test.js › 읽은 기억: 읽은 뒤에 다른 채널이 그 기억을 고쳤으면, 읽지 않은 새 내용을 읽었다고 알리지 않는다",
         "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
       ]
     }
@@ -635,6 +636,7 @@
         "test/memory-notes.test.js › 기억 규칙: 예약 작업에는 사용자가 보고 있지 않으니 기억에 저장하지 말라고 함께 전한다",
         "test/memory-notes.test.js › 기억 알림: 검토를 붙인 작업을 도중에 멈추면, 바뀐 기억이 있다는 것을 다음 답변에서 알리되 내용은 적지 않는다",
         "test/memory-notes.test.js › 읽은 기억: 일하면서 연 기억을 답변 아래에 알리고, 열지 못했거나 이번에 고친 것과 목차는 알리지 않는다",
+        "test/memory-notes.test.js › 읽은 기억: 읽은 뒤에 다른 채널이 그 기억을 고쳤으면, 읽지 않은 새 내용을 읽었다고 알리지 않는다",
         "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
       ],
       "git이 없음": [

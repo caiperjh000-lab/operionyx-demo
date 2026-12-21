@@ -1545,10 +1545,13 @@ function noteNews({ stopped = false } = {}) {
   return out;
 }
 
-/** 이번 실행에서 연 기억을 한 줄로. 저장하거나 고치려고 연 것(before와 달라진 것)은 따로 알리므로 뺀다. */
-function readLine(files, before) {
+/**
+ * 이번 실행에서 연 기억을 한 줄로. read = 파일 이름 → 읽은 순간의 내용.
+ * 읽은 뒤에 달라진 것(이번에 고쳤거나 다른 채널이 고친 것)은 뺀다: 읽지 않은 내용을 읽었다고 알리지 않게.
+ */
+function readLine(read, before) {
   const now = noteMap();
-  const used = (files || []).filter((f) => now?.has(f) && before?.get(f) === now.get(f));
+  const used = [...(read || [])].filter(([f, text]) => text !== undefined && text === now?.get(f) && text === before?.get(f)).map(([f]) => f);
   if (!used.length) return [];
   const more = used.length > 3 ? ` 외 ${used.length - 3}개` : "";
   return [`🧠 읽은 기억: ${used.slice(0, 3).map((f) => oneLine(redactText(gist(now.get(f))), 80)).join(" · ")}${more}`];
@@ -1748,7 +1751,7 @@ async function runOnce(cid, prompt, opts) {
   let firstWords = "";
   let toolSeen = false;
   const noteReads = new Map(); // 기억 파일을 여는 도구 호출 → 파일 이름
-  const notesRead = new Set(); // 실제로 읽은 기억 파일
+  const notesRead = new Map(); // 실제로 읽은 기억 파일 → 그때의 내용
 
   const onLine = (line, c) => {
     let ev;
@@ -1778,7 +1781,7 @@ async function runOnce(cid, prompt, opts) {
         }
       }
     } else if (ev.type === "user" && Array.isArray(ev.message?.content)) {
-      for (const b of ev.message.content) if (b?.type === "tool_result" && !b.is_error && noteReads.has(b.tool_use_id)) notesRead.add(noteReads.get(b.tool_use_id));
+      for (const b of ev.message.content) if (b?.type === "tool_result" && !b.is_error && noteReads.has(b.tool_use_id)) notesRead.set(noteReads.get(b.tool_use_id), noteMap()?.get(noteReads.get(b.tool_use_id)));
     } else if (ev.type === "control_request") {
       onControl(ev, c).catch((e) => log.error(`승인 처리 중 오류: channel=${cid}`, e));
     } else if (ev.type === "control_cancel_request") {
@@ -1852,7 +1855,7 @@ async function runOnce(cid, prompt, opts) {
   }
 
   const rec = recordUsage(data, role);
-  rec.read = [...notesRead];
+  rec.read = notesRead;
 
   if (resume && data.session_id) {
     const s = (sessions[cid] ??= {});

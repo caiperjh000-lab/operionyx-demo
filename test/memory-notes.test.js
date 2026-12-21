@@ -340,6 +340,22 @@ test("읽은 기억: 일하면서 연 기억을 답변 아래에 알리고, 열�
   assert.doesNotMatch(await ask("고마워", { steps: [say("네")], stream: true }), /읽은 기억/);
 });
 
+test("읽은 기억: 읽은 뒤에 다른 채널이 그 기억을 고쳤으면, 읽지 않은 새 내용을 읽었다고 알리지 않는다", { skip }, async () => {
+  setNotes({ "a.md": "처음 내용" });
+  await ask("안녕", { steps: [say("네")] });
+  const early = [
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "Read", input: { file_path: file("a.md") } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "1", content: "x" }] } },
+  ];
+  const steps = [{ ...say("끝"), early, wait: true }, { ...say("네"), write: { [file("a.md")]: note("a", "다른 채널이 고친 내용") } }];
+  const first = ask("오래 걸리는 일", { steps, cid: "reader", stream: true });
+  while (!fs.existsSync(callsFile)) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 300)); // 봇이 읽기 기록을 받을 시간
+  await bot.handleMessage({ text: "고쳐줘", channelId: "writer", authorId: "1", attachments: [], reply: async () => {}, send: async () => {}, typing: () => () => {} });
+  fs.writeFileSync(goFile, "");
+  assert.doesNotMatch(await first, /다른 채널이 고친 내용/);
+});
+
 test("기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다", { skip }, async () => {
   setNotes({ "a.md": "짐작한 곳의 기억" });
   const real = path.join(tmp, "real-memory");
