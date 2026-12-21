@@ -16,7 +16,7 @@ const [stepsFile, callsFile, envFile, goFile] = ["steps.json", "calls.jsonl", "e
 fs.mkdirSync(ws);
 fs.mkdirSync(mem, { recursive: true });
 Object.assign(process.env, {
-  DISCORD_BOT_TOKEN: "test-token",
+  DISCORD_BOT_TOKEN: "test-token-for-notes",
   ALLOWED_USER_IDS: "1",
   CLAUDE_BIN: FAKE || process.execPath,
   CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
@@ -219,6 +219,7 @@ test("기억 명령: 목차나 파일을 잠깐 읽거나 지울 수 없으면, 
   });
   assert.match(await ask("!기억 삭제 1", { cid }), /못했어요/);
   m2.mock.restore();
+  assert.equal(read("MEMORY.md"), index);
   assert.match(await ask("!기억", { cid }), /답변은 짧게/);
 });
 
@@ -255,7 +256,7 @@ test("기억 알림: 기억을 저장한 뒤 작업이 실패해도 그 자리�
   assert.match(out, /실행 실패[\s\S]*🧠 기억했어요: 실패 전에 저장/);
 });
 
-test("기억 알림: 다른 채널도 일하고 있으면 그쪽에서 저장한 것일 수 있다고 적는다", { skip }, async () => {
+test("기억 알림: 다른 채널도 일하고 있으면 누가 저장했는지 알 수 없으니 내용은 적지 않는다", { skip }, async () => {
   setNotes({});
   await ask("안녕", { steps: [say("네")] });
   const steps = [{ ...say("끝"), wait: true }, { ...say("네"), write: { [file("o.md")]: note("o", "함께 일할 때") } }];
@@ -266,7 +267,8 @@ test("기억 알림: 다른 채널도 일하고 있으면 그쪽에서 저장한
   await bot.handleMessage({ text: "짧은 일", channelId: "short-work", authorId: "1", attachments: [], reply: push, send: push, typing: () => () => {} });
   fs.writeFileSync(goFile, "");
   await other;
-  assert.match(posts.join("\n"), /함께 일할 때[\s\S]*다른 채널/);
+  assert.match(posts.join("\n"), /🧠 기억이 바뀌었어요[\s\S]*다른 채널/);
+  assert.doesNotMatch(posts.join("\n"), /함께 일할 때/);
 });
 
 test("기억 규칙: 예약 작업에는 사용자가 보고 있지 않으니 기억에 저장하지 말라고 함께 전한다", { skip }, async () => {
@@ -277,6 +279,34 @@ test("기억 규칙: 예약 작업에는 사용자가 보고 있지 않으니 �
   delete process.env.FAKE_INPUT;
   assert.doesNotMatch(normal, /예약 작업/);
   assert.match(scheduled, /예약 작업[\s\S]*저장하지 마라[\s\S]*예약한 일/);
+});
+
+test("기억 명령: 하나를 고친 뒤에도 목록을 다시 보게 하고, 고친 글 속의 링크 때문에 기억이 목록에서 사라지지 않는다", async () => {
+  setNotes({ "b.md": "나", "c.md": "다" }, "- 가\n- [b](b.md) — 나\n- [c](c.md) — 다\n");
+  const cid = "link";
+  await ask("!기억", { cid });
+  await ask("!기억 수정 1 가나다 [참고](b.md)", { cid });
+  assert.match(await ask("!기억 삭제 2", { cid }), /번호를 확인[\s\S]*3개[\s\S]*가나다|3개[\s\S]*번호를 확인[\s\S]*가나다/);
+  assert.ok(fs.existsSync(file("b.md")) && fs.existsSync(file("c.md")));
+});
+
+test("기억 명령: 봇 자신의 토큰은 모양과 상관없이 기억에 저장하지 않는다", async () => {
+  setNotes({}, "- 회의는 화요일\n");
+  await ask("!기억", { cid: "own" });
+  assert.match(await ask(`!기억 수정 1 토큰은 ${process.env.DISCORD_BOT_TOKEN}`, { cid: "own" }), /저장하지 않았어요/);
+  assert.equal(read("MEMORY.md"), "- 회의는 화요일\n");
+});
+
+test("기억 알림: 검토를 붙인 작업을 도중에 멈추면, 그때까지 바뀐 기억은 다음 답변에서 알린다", { skip }, async () => {
+  setNotes({});
+  await ask("안녕", { steps: [say("네")] });
+  const work = ask("!검토 일해줘", { steps: [{ ...say("끝"), wait: true }], cid: "stop" });
+  while (!fs.existsSync(callsFile)) await new Promise((r) => setTimeout(r, 20));
+  fs.writeFileSync(file("s.md"), note("s", "멈추기 전에 저장"));
+  await bot.handleMessage({ text: "!중단", channelId: "stop", authorId: "1", attachments: [], reply: async () => {}, send: async () => {}, typing: () => () => {} });
+  const stopped = await work;
+  const next = await ask("안녕", { steps: [say("네")] });
+  assert.match(stopped + next, /🧠 기억했어요: 멈추기 전에 저장/);
 });
 
 test("기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다", { skip }, async () => {

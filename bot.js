@@ -1412,7 +1412,7 @@ function changeIndex(note, to) {
   writeNoteFile(MEMORY_INDEX, out.join("\n"));
 }
 function editNote(note, text) {
-  if (!note.file) return changeIndex(note, `- ${text.replace(/\s+/g, " ")}`); // 목차가 내용의 전부이므로 줄이지 않는다
+  if (!note.file) return changeIndex(note, `- ${text.replace(/\s+/g, " ").replace(/\]\(/g, "] (")}`); // 목차가 내용의 전부이므로 줄이지 않는다. 링크 모양은 다른 기억을 가리키는 줄로 읽히므로 띄운다
   const one = oneLine(text, 150);
   const { head } = splitNote(readNoteFile(note.file));
   const newHead = head
@@ -1467,17 +1467,21 @@ function memoryCmd(cid, arg) {
   if (m[1] === "show") return `🧠 **${i + 1}번 기억**${note.date ? ` (${note.date})` : ""}\n${note.text}`;
   const later = "\n-# 지금 이어 가는 대화에는 예전 내용이 남아 있을 수 있어요. 바로 반영하려면 `!초기화`를 보내세요.";
   if (m[1] === "edit") {
-    if (redactSecrets(m[3]) !== m[3]) return "⚠️ 비밀값처럼 보이는 내용이 있어서 저장하지 않았어요. 기억은 암호를 걸지 않은 글로 저장돼요.";
+    if (redactText(m[3]) !== m[3]) return "⚠️ 비밀값처럼 보이는 내용이 있어서 저장하지 않았어요. 기억은 암호를 걸지 않은 글로 저장돼요.";
     editNote(note, m[3].trim());
   } else {
-    changeIndex(note, null); // 목차부터: 파일을 지우지 못해도 목록에는 그대로 남아 다시 지울 수 있다
-    if (note.file) fs.unlinkSync(path.join(memoryDir, note.file));
+    const index = readNoteFile(MEMORY_INDEX);
+    changeIndex(note, null);
+    try {
+      if (note.file) fs.unlinkSync(path.join(memoryDir, note.file));
+    } catch (e) {
+      writeNoteFile(MEMORY_INDEX, index); // 파일을 지우지 못했으면 목차도 되돌린다
+      throw e;
+    }
   }
   log.info(`기억 ${m[1] === "edit" ? "수정" : "삭제"}: channel=${cid} ${note.file || "(목차의 한 줄)"}`);
   knownNotes = noteMap();
-  // 지우면 뒤의 번호가 하나씩 당겨진다. 예전 목록의 번호로 다른 기억을 지우지 않게, 목록을 다시 보게 한다.
-  if (m[1] === "del") shownNotes.delete(cid);
-  else shownNotes.set(cid, readNotes().map(noteKey));
+  shownNotes.delete(cid); // 번호가 달라졌을 수 있다. 예전 목록의 번호로 다른 기억을 건드리지 않게, 목록을 다시 보게 한다.
   return m[1] === "edit"
     ? `✏️ ${i + 1}번 기억을 고쳤어요: ${oneLine(m[3], 300)}${later}`
     : `🗑️ 기억을 지웠어요. 되돌리려면 아래 내용을 다시 기억해 달라고 하세요.\n>>> ${note.text}${later}`;
@@ -1514,12 +1518,13 @@ function noteNews() {
   let secret = false;
   for (const [k, text] of now) {
     if (knownNotes.get(k) === text) continue;
-    out.push(`${knownNotes.has(k) ? "🧠 기억을 고쳤어요" : "🧠 기억했어요"}: ${oneLine(redactSecrets(gist(text)), 160)}`);
-    if (redactSecrets(text) !== text) secret = true;
+    out.push(`${knownNotes.has(k) ? "🧠 기억을 고쳤어요" : "🧠 기억했어요"}: ${oneLine(redactText(gist(text)), 160)}`);
+    if (redactText(text) !== text) secret = true;
   }
-  for (const [k, text] of knownNotes) if (!now.has(k)) out.push(`🧠 기억을 지웠어요: ${oneLine(redactSecrets(gist(text)), 160)}`);
+  for (const [k, text] of knownNotes) if (!now.has(k)) out.push(`🧠 기억을 지웠어요: ${oneLine(redactText(gist(text)), 160)}`);
   knownNotes = now;
-  if (out.length && running.size) out.push("다른 채널도 일하고 있어서, 그쪽에서 저장한 것일 수 있어요.");
+  // 어느 채널이 저장했는지 알 수 없으면, 다른 채널의 내용을 여기에 올리지 않게 바뀌었다는 것만 알린다
+  if (out.length && running.size) out.splice(0, out.length, "🧠 기억이 바뀌었어요. 다른 채널도 일하고 있어서 내용은 적지 않아요.");
   if (out.length) out.push("기억을 보거나 고치려면 `!기억`");
   if (secret) out.push("⚠️ 비밀값처럼 보이는 내용이 기억에 저장됐어요. `!기억`에서 번호를 보고 지워 주세요.");
   return out;
@@ -1540,8 +1545,9 @@ export async function runClaude(cid, prompt, opts = {}) {
   try {
     const r = await runOnce(cid, prompt, opts);
     if (["work", "schedule"].includes(opts.role ?? "work")) {
-      // 실패하거나 중단된 일도 그 전에 기억을 바꿨을 수 있다
-      const notes = noteNews();
+      // 실패한 일도 그 전에 기억을 바꿨을 수 있다
+      // (중단한 일의 답장은 올리지 않는 곳이 있으므로, 그때는 다음 답변에서 알린다)
+      const notes = r.cancelled ? [] : noteNews();
       if (r.rec) r.rec.notes = notes;
       else if (notes.length) r.text += `\n${notes.map((n) => `-# ${n}`).join("\n")}`;
     }
