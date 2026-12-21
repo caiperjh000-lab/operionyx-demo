@@ -297,16 +297,21 @@ test("기억 명령: 봇 자신의 토큰은 모양과 상관없이 기억에 �
   assert.equal(read("MEMORY.md"), "- 회의는 화요일\n");
 });
 
-test("기억 알림: 검토를 붙인 작업을 도중에 멈추면, 그때까지 바뀐 기억은 다음 답변에서 알린다", { skip }, async () => {
-  setNotes({});
+test("기억 알림: 검토를 붙인 작업을 도중에 멈추면, 바뀐 기억이 있다는 것을 다음 답변에서 알리되 내용은 적지 않는다", { skip }, async () => {
+  setNotes({ "a.md": "먼저 있던 것" });
   await ask("안녕", { steps: [say("네")] });
   const work = ask("!검토 일해줘", { steps: [{ ...say("끝"), wait: true }], cid: "stop" });
   while (!fs.existsSync(callsFile)) await new Promise((r) => setTimeout(r, 20));
   fs.writeFileSync(file("s.md"), note("s", "멈추기 전에 저장"));
   await bot.handleMessage({ text: "!중단", channelId: "stop", authorId: "1", attachments: [], reply: async () => {}, send: async () => {}, typing: () => () => {} });
-  const stopped = await work;
+  await work;
+  // 그 사이에 다른 기억을 직접 지워도 알림이 사라지지 않는다
+  await ask("!기억", { cid: "between" });
+  await ask("!기억 삭제 1", { cid: "between" });
   const next = await ask("안녕", { steps: [say("네")] });
-  assert.match(stopped + next, /🧠 기억했어요: 멈추기 전에 저장/);
+  assert.match(next, /🧠 기억이 바뀌었어요/);
+  assert.doesNotMatch(next, /멈추기 전에 저장/); // 어느 채널의 내용인지 알 수 없다
+  assert.match(await ask("!기억"), /멈추기 전에 저장/);
 });
 
 test("기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다", { skip }, async () => {

@@ -1465,6 +1465,7 @@ function memoryCmd(cid, arg) {
   }
   const note = notes[i];
   if (m[1] === "show") return `🧠 **${i + 1}번 기억**${note.date ? ` (${note.date})` : ""}\n${note.text}`;
+  const before = noteMap();
   const later = "\n-# 지금 이어 가는 대화에는 예전 내용이 남아 있을 수 있어요. 바로 반영하려면 `!초기화`를 보내세요.";
   if (m[1] === "edit") {
     if (redactText(m[3]) !== m[3]) return "⚠️ 비밀값처럼 보이는 내용이 있어서 저장하지 않았어요. 기억은 암호를 걸지 않은 글로 저장돼요.";
@@ -1480,7 +1481,12 @@ function memoryCmd(cid, arg) {
     }
   }
   log.info(`기억 ${m[1] === "edit" ? "수정" : "삭제"}: channel=${cid} ${note.file || "(목차의 한 줄)"}`);
-  knownNotes = noteMap();
+  // 직접 바꾼 것만 이미 아는 것으로 친다. 멈춘 작업에서 바뀌어 아직 알리지 않은 것은 남겨 둔다.
+  const after = noteMap();
+  if (before && after && knownNotes) {
+    for (const [k, text] of after) if (before.get(k) !== text) knownNotes.set(k, text);
+    for (const k of before.keys()) if (!after.has(k)) knownNotes.delete(k);
+  }
   shownNotes.delete(cid); // 번호가 달라졌을 수 있다. 예전 목록의 번호로 다른 기억을 건드리지 않게, 목록을 다시 보게 한다.
   return m[1] === "edit"
     ? `✏️ ${i + 1}번 기억을 고쳤어요: ${oneLine(m[3], 300)}${later}`
@@ -1498,6 +1504,7 @@ function noteMap() {
   }
 }
 let knownNotes = noteMap();
+let lateNews = false; // 멈춘 작업에서 바뀐 기억이 있는데 아직 알리지 않았는지
 
 /** Claude Code가 알려 준 기억 폴더를 쓴다. 짐작한 곳과 달랐으면, 원래 있던 기억을 새것으로 알리지 않게 다시 읽어 둔다. */
 function useMemoryDir(dir) {
@@ -1507,7 +1514,7 @@ function useMemoryDir(dir) {
 }
 
 /** 지난번에 알린 뒤로 달라진 기억을 한 줄씩 돌려준다. 저장 규칙은 부탁일 뿐이라, 실제로 바뀐 것을 봇이 직접 보고 알린다. */
-function noteNews() {
+function noteNews({ stopped = false } = {}) {
   const now = noteMap();
   if (!now) return [];
   if (!knownNotes) {
@@ -1522,9 +1529,15 @@ function noteNews() {
     if (redactText(text) !== text) secret = true;
   }
   for (const [k, text] of knownNotes) if (!now.has(k)) out.push(`🧠 기억을 지웠어요: ${oneLine(redactText(gist(text)), 160)}`);
+  if (stopped) {
+    // 중단한 일의 답장은 올리지 않는 곳이 있으므로 다음 답변에서 알린다
+    if (out.length) lateNews = true;
+    return [];
+  }
   knownNotes = now;
-  // 어느 채널이 저장했는지 알 수 없으면, 다른 채널의 내용을 여기에 올리지 않게 바뀌었다는 것만 알린다
-  if (out.length && running.size) out.splice(0, out.length, "🧠 기억이 바뀌었어요. 다른 채널도 일하고 있어서 내용은 적지 않아요.");
+  // 어느 채널의 일에서 바뀌었는지 알 수 없으면, 다른 채널의 내용을 여기에 올리지 않게 바뀌었다는 것만 알린다
+  if (out.length && (running.size || lateNews)) out.splice(0, out.length, "🧠 기억이 바뀌었어요. 다른 채널이나 멈춘 작업에서 바뀐 것일 수 있어서 내용은 적지 않아요.");
+  lateNews = false;
   if (out.length) out.push("기억을 보거나 고치려면 `!기억`");
   if (secret) out.push("⚠️ 비밀값처럼 보이는 내용이 기억에 저장됐어요. `!기억`에서 번호를 보고 지워 주세요.");
   return out;
@@ -1546,8 +1559,7 @@ export async function runClaude(cid, prompt, opts = {}) {
     const r = await runOnce(cid, prompt, opts);
     if (["work", "schedule"].includes(opts.role ?? "work")) {
       // 실패한 일도 그 전에 기억을 바꿨을 수 있다
-      // (중단한 일의 답장은 올리지 않는 곳이 있으므로, 그때는 다음 답변에서 알린다)
-      const notes = r.cancelled ? [] : noteNews();
+      const notes = noteNews({ stopped: r.cancelled });
       if (r.rec) r.rec.notes = notes;
       else if (notes.length) r.text += `\n${notes.map((n) => `-# ${n}`).join("\n")}`;
     }
