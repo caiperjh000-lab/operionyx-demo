@@ -5,6 +5,7 @@
 // 승인된 변경이면 허용 목록(test/fixtures/allowed-changes.json)에 이유와 함께 적는다. 적힌 변경은 통과하고, 무엇을 왜 허용했는지 보여 준다.
 //  - 사라진 경우는 허용 목록에 적어도 통과하지 않는다.
 //  - 허용 목록에만 있고 실제로는 달라지지 않은 항목, 이유가 없는 항목이 있으면 실패한다.
+//  - 비교 지점의 허용 목록에 이미 있던 항목(지난 변경 때 적은 이유)은 이번 변경의 이유로 치지 않는다. 아래 tools도 같다.
 // 고정 시험이 기대는 도구 파일(WATCHED_TOOLS)이 달라졌으면, 허용 목록의 tools에 파일 이름과 이유를 적어야 통과한다.
 //  - 적는 것은 신고일 뿐이고 승인이 아니다. 바뀐 내용 전체는 독립 검토가 본다. 그 지점에 없던 새 파일은 적지 않아도 된다.
 // 기존 시험 파일에 더해진 줄은 통과하지만, 어디에 더해졌는지(사이에 끼어들었는지, 파일 끝에 덧붙었는지) 알린다. 판정은 바꾸지 않는다.
@@ -344,6 +345,12 @@ function main(argv) {
   problems.push(...allowed.problems);
   const usedCases = new Set();
   const usedLines = new Set();
+  // 지난 변경 때 적은 항목이 비교 지점에 그대로 있으면, 이번 변경의 이유로 치지 않는다 (한 번 적은 이유가 뒤의 변경까지 통과시키지 않게)
+  const pastText = show(ALLOWED);
+  if (pastText === null && touched(ALLOWED)) return unknown(`비교 지점(${base})의 ${ALLOWED}을(를) 읽지 못했습니다.`);
+  const past = { ...readAllowed(pastText), tools: readToolReports(pastText).tools };
+  const isPast = (kind, entry) => past[kind].some((p) => p.file === entry.file && p.case === entry.case && p.line === entry.line && p.reason.trim() === entry.reason.trim());
+  const PAST_NOTE = "지난 변경 때 적은 이유가 그대로 있음 (이번 변경의 이유로 고쳐 적으세요)";
 
   // 고정 파일: 있던 경우가 그대로인지
   let goldenChecked = 0;
@@ -359,7 +366,8 @@ function main(argv) {
       if (at < 0) problems.push(`${rel}: 있던 경우의 값이 달라짐 → ${JSON.stringify(name)}`);
       else {
         usedCases.add(at);
-        allowedShown.push(`${rel}의 ${JSON.stringify(name)} — 이유: ${allowed.cases[at].reason}`);
+        if (isPast("cases", allowed.cases[at])) problems.push(`${rel}: 있던 경우의 값이 또 달라졌는데 ${PAST_NOTE} → ${JSON.stringify(name)}`);
+        else allowedShown.push(`${rel}의 ${JSON.stringify(name)} — 이유: ${allowed.cases[at].reason}`);
       }
     }
   }
@@ -368,12 +376,9 @@ function main(argv) {
   const reports = readToolReports(now(ALLOWED));
   problems.push(...reports.problems);
   const toolShown = [];
-  // 지난 변경 때 적은 신고가 비교 지점에 그대로 있으면, 이번 변경의 신고로 치지 않는다 (한 번 적은 신고가 뒤의 변경까지 통과시키지 않게)
-  const past = reports.tools.length ? readToolReports(show(ALLOWED)).tools : [];
-  const isPast = (report) => past.some((t) => t.file === report.file && t.reason.trim() === report.reason.trim());
   for (const rel of WATCHED_TOOLS) {
     const report = reports.tools.find((t) => t.file === rel);
-    if (touched(rel) && report && isPast(report)) problems.push(`${rel}: 도구 파일이 또 달라졌는데 지난 변경의 신고가 그대로 있음 (이번 변경의 이유로 고쳐 적으세요)`);
+    if (touched(rel) && report && isPast("tools", report)) problems.push(`${rel}: 도구 파일이 또 달라졌는데 ${PAST_NOTE}`);
     else if (touched(rel) && report) toolShown.push(`${rel} — 이유: ${report.reason}`);
     else if (touched(rel)) problems.push(`${rel}: 고정 시험이 기대는 도구 파일이 달라졌는데 신고가 없음 (허용 목록의 tools에 파일 이름과 이유를 적으세요)`);
     else if (report) problems.push(`허용 목록: 실제로는 달라지지 않은 도구 파일 → ${rel}`);
@@ -410,8 +415,10 @@ function main(argv) {
       const at = allowed.lines.findIndex((e) => e.file === rel && e.line === gone.text);
       if (at < 0) left.push(gone);
       else {
-        if (!usedLines.has(at)) allowedShown.push(`${rel}의 줄 ${JSON.stringify(gone.text)} — 이유: ${allowed.lines[at].reason}`);
+        if (usedLines.has(at)) continue;
         usedLines.add(at);
+        if (isPast("lines", allowed.lines[at])) problems.push(`${rel}: 있던 줄이 또 고쳐지거나 사라졌는데 ${PAST_NOTE} → ${JSON.stringify(gone.text)}`);
+        else allowedShown.push(`${rel}의 줄 ${JSON.stringify(gone.text)} — 이유: ${allowed.lines[at].reason}`);
       }
     }
     if (!left.length) continue;

@@ -555,3 +555,48 @@ test("더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 
   put(dir, ALLOWED, allow({ lines: [{ file: OLD_TEST, line: "  check(1);", reason: "승인된 한 줄" }] }));
   assert.equal(tool(dir).code, 0);
 });
+
+// ── 지난 변경 때 적은 항목 (고정 값 · 시험 줄) ──
+// 한 번 적은 이유가 다음 변경까지 통과시키지 않게, 비교 지점에 이미 있던 항목은 이번 변경의 이유로 치지 않는다.
+test("지난 항목: 고정 값을 또 고쳤는데 지난 이유가 그대로면 실패하고, 이번 이유로 고쳐 적으면 통과한다", needsGit, () => {
+  const dir = toolRepo();
+  const entry = (reason) => allow({ cases: [{ file: GOLDEN, case: "기본/work", reason }] });
+  put(dir, GOLDEN, withCase("기본/work", { calls: [1] }));
+  put(dir, ALLOWED, entry("지난 변경의 이유"));
+  git(dir, "commit", "-q", "-a", "-m", "merged");
+  try {
+    put(dir, GOLDEN, withCase("기본/work", { calls: [2] }));
+    put(dir, ALLOWED, entry("지난 변경의 이유 "));
+    const stale = tool(dir);
+    assert.equal(stale.code, 1, stale.out);
+    assert.match(stale.out, /문제 1건/);
+    assert.ok(stale.out.includes("기본/work") && /지난 변경/.test(stale.out), stale.out);
+    put(dir, ALLOWED, entry("이번 변경의 이유"));
+    const fresh = tool(dir);
+    assert.equal(fresh.code, 0, fresh.out);
+    assert.ok(fresh.out.includes("이번 변경의 이유"), fresh.out);
+  } finally {
+    git(dir, "reset", "-q", "HEAD~1");
+  }
+});
+
+test("지난 항목: 시험 줄을 또 고쳤는데 지난 이유가 그대로면 실패하고, 이번 이유로 고쳐 적으면 통과한다", needsGit, () => {
+  const dir = toolRepo();
+  const line = "  check(1);";
+  const entry = (reason) => allow({ lines: [{ file: OLD_TEST, line, reason }] });
+  // 지난 변경 때 적은 항목이 비교 지점의 허용 목록에 남아 있다
+  put(dir, ALLOWED, entry("지난 변경의 이유"));
+  git(dir, "commit", "-q", "-a", "-m", "merged");
+  try {
+    put(dir, OLD_TEST, ORIGINAL[OLD_TEST].replace(`${line}\n`, ""));
+    const stale = tool(dir);
+    assert.equal(stale.code, 1, stale.out);
+    assert.match(stale.out, /문제 1건/);
+    assert.ok(stale.out.includes(OLD_TEST) && /지난 변경/.test(stale.out), stale.out);
+    put(dir, ALLOWED, entry("이번 변경의 이유"));
+    const fresh = tool(dir);
+    assert.equal(fresh.code, 0, fresh.out);
+  } finally {
+    git(dir, "reset", "-q", "HEAD~1");
+  }
+});

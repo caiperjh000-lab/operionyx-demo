@@ -137,3 +137,54 @@ test("인자 고정: 셸 명령 허용 (여섯 역할, --allowedTools)", needsFa
     assert.equal(at < 0 ? null : argv[at + 1], readonly ? null : "Bash(npm test),Bash(git status *)", role);
   }
 });
+
+// ── 다시 찍을 때 긴 글의 이름 ──────────────────────────
+// 내용만 바뀐 글에 새 번호를 붙이면 옛 이름이 사라져, 이유를 모두 적어도 지킴이를 통과할 수 없다.
+import { nameLongTexts } from "../tools/argv-case.mjs";
+import { goldenChanges } from "../tools/check-fixtures.mjs";
+
+const longText = (word) => `${word} `.repeat(60).trim();
+const guided = (text, ...before) => ({ calls: [{ role: "오너", argv: ["-p", ...before, "--append-system-prompt", text] }] });
+// 경우를 다시 찍은 뒤의 { 경우, 글 표 }. again: 이번에 찍은 경우 (나머지는 다른 운영체제에서만 돌아 있던 값을 둔 것)
+function rerecord(old, again) {
+  const texts = textsOf({ cases: old });
+  const cases = structuredClone({ ...Object.fromEntries(Object.entries(old).filter(([name]) => !name.startsWith("글/"))), ...again });
+  Object.assign(cases, nameLongTexts(cases, texts, { old, fresh: Object.keys(again) }));
+  return cases;
+}
+
+test("다시 찍기: 내용만 바뀐 긴 글은 옛 이름을 이어 써서, 달라진 것은 있어도 사라진 경우가 없다", () => {
+  const ref = (n) => ({ 글: `보고 지침 ${n}` });
+  const old = { "가/work": guided(ref(3)), "나/work": guided(ref(4)), "리눅스/work": guided(ref(3)), "글/보고 지침 3": [longText("셋")], "글/보고 지침 4": [longText("넷")] };
+  const got = rerecord(old, { "가/work": guided(longText("새 셋"), "--새-옵션"), "나/work": guided(longText("새 넷")) });
+  assert.deepEqual(got, {
+    "가/work": guided(ref(3), "--새-옵션"),
+    "나/work": guided(ref(4)),
+    "리눅스/work": guided(ref(3)), // 이 컴퓨터에서 찍지 못한 경우도 같은 글을 가리킨다 (맞는지는 그 운영체제의 시험이 본다)
+    "글/보고 지침 3": [longText("새 셋")],
+    "글/보고 지침 4": [longText("새 넷")],
+  });
+  const file = (cases) => JSON.stringify({ about: [], cases });
+  assert.deepEqual(goldenChanges(file(old), file(got)), { removed: [], changed: ["가/work", "글/보고 지침 3", "글/보고 지침 4"] });
+});
+
+test("다시 찍기: 옛 글이 아직 쓰이거나 둘로 갈라졌으면 있던 이름의 뜻을 바꾸지 않고, 새 글에 새 번호를 붙인다", () => {
+  const ref = (n) => ({ 글: `보고 지침 ${n}` });
+  const old = { "가/work": guided(ref(1)), "나/work": guided(ref(1)), "글/보고 지침 1": [longText("하나")] };
+  // 한쪽만 바뀜: 옛 글은 나/work가 아직 쓴다
+  assert.deepEqual(rerecord(old, { "가/work": guided(longText("새 글")), "나/work": guided(ref(1)) }), {
+    "가/work": guided(ref(2)),
+    "나/work": guided(ref(1)),
+    "글/보고 지침 1": [longText("하나")],
+    "글/보고 지침 2": [longText("새 글")],
+  });
+  // 둘로 갈라짐: 하나가 옛 이름을 잇는다
+  const split = { "가/work": guided(longText("갈래 가")), "나/work": guided(longText("갈래 나")) };
+  assert.deepEqual(rerecord(old, split), { "가/work": guided(ref(1)), "나/work": guided(ref(2)), "글/보고 지침 1": [longText("갈래 가")], "글/보고 지침 2": [longText("갈래 나")] });
+  // 찍지 못한 경우가 옛 글을 가리키면, 어느 쪽인지 알 수 없으므로 옛 글을 그대로 둔다
+  const got = rerecord({ ...old, "리눅스/work": guided(ref(1)) }, split);
+  assert.deepEqual(got["글/보고 지침 1"], [longText("하나")]);
+  assert.deepEqual([got["가/work"], got["나/work"], got["리눅스/work"]], [guided(ref(2)), guided(ref(3)), guided(ref(1))]);
+  // 바뀐 것이 없으면 그대로다
+  assert.deepEqual(rerecord(old, { "가/work": guided(ref(1)), "나/work": guided(ref(1)) }), old);
+});
