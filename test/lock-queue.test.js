@@ -47,7 +47,8 @@ test("잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !�
   };
   await say(`!잠금해제 ${totpAt(SECRET, base - 1)}`);
   const first = say("하나");
-  for (const end = Date.now() + 15_000; !bot.running.size && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  // 가짜 Claude가 불린 것을 적은 뒤에 잠근다. 그 전에 끝내면 다음 호출이 다시 '첫 번째'로 세어진다
+  for (const end = Date.now() + 15_000; !fs.existsSync(process.env.FAKE_CALLS) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
   let again = false;
   const queued = say("둘", async (t) => {
     if (!/잠겨서/.test(t)) return;
