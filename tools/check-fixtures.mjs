@@ -5,6 +5,9 @@
 // 승인된 변경이면 허용 목록(test/fixtures/allowed-changes.json)에 이유와 함께 적는다. 적힌 변경은 통과하고, 무엇을 왜 허용했는지 보여 준다.
 //  - 사라진 경우는 허용 목록에 적어도 통과하지 않는다.
 //  - 허용 목록에만 있고 실제로는 달라지지 않은 항목, 이유가 없는 항목이 있으면 실패한다.
+// 고정 시험이 기대는 도구 파일(WATCHED_TOOLS)이 달라졌으면, 허용 목록의 tools에 파일 이름과 이유를 적어야 통과한다.
+//  - 적는 것은 신고일 뿐이고 승인이 아니다. 바뀐 내용 전체는 독립 검토가 본다. 그 지점에 없던 새 파일은 적지 않아도 된다.
+// 기존 시험 파일에 더해진 줄은 통과하지만, 어디에 더해졌는지(사이에 끼어들었는지, 파일 끝에 덧붙었는지) 알린다. 판정은 바꾸지 않는다.
 // 비교 지점을 주지 않았거나 찾을 수 없으면 통과로 치지 않고 '확인하지 못함'(2)으로 끝난다.
 // 이 도구가 실행하는 것은 읽기만 하는 git 조회 둘뿐이다 (git diff, git show — 셸을 거치지 않고, 인자는 고정).
 import fs from "node:fs";
@@ -22,6 +25,8 @@ const USAGE = `쓰는 법: node tools/check-fixtures.mjs --base <git 지점> [�
 const GOLDEN = /^test\/fixtures\/[^/]+-golden\.json$/; // 고정 파일
 const ALLOWED = "test/fixtures/allowed-changes.json"; // 허용 목록
 const BASELINE = "test/baseline.json"; // 기존 시험 파일의 이름이 적힌 기준선 파일
+/** 동작을 찍고 비교하는 데 쓰는 도구 파일. 이것이 달라지면 고정 시험이 보는 것도 달라질 수 있다. */
+export const WATCHED_TOOLS = ["tools/argv-case.mjs", "tools/fake-claude-script.cjs", "tools/check-fixtures.mjs", "tools/fake-bin.mjs", "tools/check-tests-lib.mjs"];
 const BOM = String.fromCharCode(0xfeff); // 메모장 같은 편집기가 파일 맨 앞에 붙이는 보이지 않는 표시
 const parseJson = (text) => JSON.parse(text.startsWith(BOM) ? text.slice(1) : text);
 const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -128,6 +133,36 @@ export function removedLines(baseText, nowText) {
 }
 
 /**
+ * 그 지점의 글(baseText)에 비해 지금 글(nowText)에 더해진 줄의 번호(지금 글에서, 1부터)를 돌려준다.
+ * 돌려주는 것: { inserted: 있던 줄 사이나 앞에 끼어든 줄, appended: 있던 줄이 모두 나온 뒤에 덧붙은 줄 }
+ * 있던 줄을 고친 곳에 새로 생긴 줄은 끼어든 줄로 센다.
+ */
+export function addedLines(baseText, nowText) {
+  const gone = new Set(removedLines(baseText, nowText).map((g) => g.line));
+  const kept = linesOf(baseText).filter((_, i) => !gone.has(i + 1)); // 지금 글에 같은 순서로 남아 있는 줄
+  const now = linesOf(nowText);
+  // 남은 줄을 앞에서부터 차례로 찾아, 마지막 것이 나오는 자리(end)를 구한다. 그 뒤는 모두 덧붙은 줄이다.
+  let end = 0;
+  for (const line of kept) end = now.indexOf(line, end) + 1;
+  const text = (lines) => lines.map((l) => `${l}\n`).join("");
+  return {
+    inserted: removedLines(text(now.slice(0, end)), text(kept)).map((g) => g.line),
+    appended: now.slice(end).map((_, i) => end + i + 1),
+  };
+}
+
+/** [3, 8, 9, 10] → '3, 8~10번째 줄' */
+function linePlaces(numbers) {
+  const spans = [];
+  for (const n of numbers) {
+    const last = spans[spans.length - 1];
+    if (last && last[1] === n - 1) last[1] = n;
+    else spans.push([n, n]);
+  }
+  return `${spans.map(([a, b]) => (a === b ? `${a}` : `${a}~${b}`)).join(", ")}번째 줄`;
+}
+
+/**
  * 허용 목록 파일의 글을 읽는다. 돌려주는 것: { cases, lines, problems }
  *   cases: [{ file: 고정 파일, case: 경우 이름, reason: 이유 }]   있던 경우의 값을 고친 것
  *   lines: [{ file: 시험 파일, line: 고치거나 지운 줄(그 지점에 있던 글 그대로), reason: 이유 }]
@@ -165,6 +200,34 @@ export function readAllowed(text) {
   };
   read("cases", "case", (e) => filled(e.case));
   read("lines", "line", (e) => typeof e.line === "string"); // 빈 줄을 지운 것도 적을 수 있다
+  return out;
+}
+
+/**
+ * 허용 목록의 tools 칸(도구 파일 변경 신고)을 읽는다. 돌려주는 것: { tools: [{ file, reason }], problems }
+ * 칸이 없으면 신고가 없는 것이다. 파일을 읽을 수 없는 문제는 readAllowed가 알린다.
+ */
+export function readToolReports(text) {
+  const out = { tools: [], problems: [] };
+  let data = null;
+  try {
+    data = parseJson(String(text));
+  } catch {
+    return out;
+  }
+  if (!isPlain(data) || data.tools === undefined) return out;
+  if (!Array.isArray(data.tools)) {
+    out.problems.push("허용 목록의 tools는 목록([])이어야 합니다.");
+    return out;
+  }
+  data.tools.forEach((entry, i) => {
+    const where = `허용 목록의 tools ${i + 1}번째 항목`;
+    if (!isPlain(entry) || typeof entry.file !== "string") out.problems.push(`${where}: { "file", "reason" } 꼴이어야 합니다.`);
+    else if (!WATCHED_TOOLS.includes(entry.file)) out.problems.push(`${where}: 감시하는 도구 파일이 아닙니다 → ${entry.file}`);
+    else if (typeof entry.reason !== "string" || !entry.reason.trim()) out.problems.push(`${where}: 이유(reason)가 없습니다.`);
+    else if (out.tools.some((t) => t.file === entry.file)) out.problems.push(`${where}: 같은 파일을 두 번 적었습니다 → ${entry.file}`);
+    else out.tools.push({ file: entry.file, reason: entry.reason });
+  });
   return out;
 }
 
@@ -252,8 +315,8 @@ function main(argv) {
     });
     return { ok: r.status === 0, out: r.stdout || "" };
   };
-  // ① 그 지점과 지금 폴더 사이에 달라진 파일의 이름 (test 폴더 아래만. 이름 바꾸기는 '지움 + 더함'으로 본다)
-  const diff = git(["-c", "core.fsmonitor=false", "diff", "--name-status", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", base, "--", "test"]);
+  // ① 그 지점과 지금 폴더 사이에 달라진 파일의 이름 (test 폴더 아래와 감시하는 도구 파일만. 이름 바꾸기는 '지움 + 더함'으로 본다)
+  const diff = git(["-c", "core.fsmonitor=false", "diff", "--name-status", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", base, "--", "test", ...WATCHED_TOOLS]);
   if (!diff.ok) return unknown(`비교 지점(${base})과 비교하지 못했습니다 (그런 지점이 없거나, git으로 받은 폴더가 아닙니다).`);
   const status = new Map(); // 파일 → A(더함) | M(고침) | D(지움) …
   const parts = diff.out.split("\0");
@@ -298,6 +361,17 @@ function main(argv) {
     }
   }
 
+  // 감시하는 도구 파일: 달라졌으면 신고돼 있는지 (그 지점에 없던 새 파일은 touched가 아니다)
+  const reports = readToolReports(now(ALLOWED));
+  problems.push(...reports.problems);
+  const toolShown = [];
+  for (const rel of WATCHED_TOOLS) {
+    const report = reports.tools.find((t) => t.file === rel);
+    if (touched(rel) && report) toolShown.push(`${rel} — 이유: ${report.reason}`);
+    else if (touched(rel)) problems.push(`${rel}: 고정 시험이 기대는 도구 파일이 달라졌는데 신고가 없음 (허용 목록의 tools에 파일 이름과 이유를 적으세요)`);
+    else if (report) problems.push(`허용 목록: 실제로는 달라지지 않은 도구 파일 → ${rel}`);
+  }
+
   // 기존 시험 파일: 있던 줄이 그대로인지. 어떤 파일이 '기존 시험 파일'인지는 그 지점의 기준선 파일이 정한다.
   let baselineText = null;
   if (touched(BASELINE)) {
@@ -315,11 +389,15 @@ function main(argv) {
     }
   }
   let testsChecked = 0;
+  const addedShown = []; // 기존 시험 파일에 더해진 줄 (알리기만 하고 판정에는 넣지 않는다)
   for (const rel of [...guarded].filter(touched).sort()) {
     const before = show(rel);
     if (before === null) return unknown(`비교 지점(${base})의 ${rel}을(를) 읽지 못했습니다.`);
     testsChecked += 1;
     const after = now(rel);
+    const plus = after === null ? { inserted: [], appended: [] } : addedLines(before, after);
+    if (plus.inserted.length) addedShown.push(`${rel}: 사이에 끼어든 줄 ${plus.inserted.length}개 (${linePlaces(plus.inserted)})`);
+    if (plus.appended.length) addedShown.push(`${rel}: 파일 끝에 덧붙은 줄 ${plus.appended.length}개 (${linePlaces(plus.appended)})`);
     const left = [];
     for (const gone of removedLines(before, after ?? "")) {
       const at = allowed.lines.findIndex((e) => e.file === rel && e.line === gone.text);
@@ -345,6 +423,8 @@ function main(argv) {
 
   const lines = [`━━ 고정 파일 지킴이 (비교 지점: ${base}) ━━`];
   if (allowedShown.length) lines.push(`허용 목록에 적힌 변경 ${allowedShown.length}건`, ...allowedShown.map((t) => `  ▸ ${t}`));
+  if (toolShown.length) lines.push(`신고된 도구 파일 변경 ${toolShown.length}건 (신고는 승인이 아닙니다. 바뀐 내용 전체를 독립 검토에서 확인하세요)`, ...toolShown.map((t) => `  ▸ ${t}`));
+  if (addedShown.length) lines.push("기존 시험 파일에 더해진 줄 (판정에는 넣지 않습니다. 있던 검증을 건너뛰게 하지 않는지 독립 검토에서 확인하세요)", ...addedShown.map((t) => `  ▸ ${t}`));
   if (problems.length) lines.push(`✖ 문제 ${problems.length}건`, ...problems.map((t) => `  · ${t}`), `  승인된 변경이면 ${ALLOWED}에 이유와 함께 적으세요.`);
   else lines.push(`✔ 문제 없음 — 있던 경우와 있던 시험 줄이 그대로입니다 (달라진 고정 파일 ${goldenChecked}개 · 달라진 기존 시험 파일 ${testsChecked}개를 살펴봄)`);
   console.log(lines.join("\n"));

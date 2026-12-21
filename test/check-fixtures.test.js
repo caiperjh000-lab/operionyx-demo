@@ -371,3 +371,155 @@ test("도구: git을 찾지 못하면 '확인하지 못함'으로 끝난다", ()
   assert.equal(r.code, 2, r.out);
   assert.match(r.out, /확인하지 못함/);
 });
+
+import { WATCHED_TOOLS, addedLines, readToolReports } from "../tools/check-fixtures.mjs";
+
+// ── 도구 파일 감시 (0-2의 기록 · 비교에 쓰는 도구 파일 다섯 개) ──
+// 동작을 찍거나 비교하는 도구를 고치면 고정 시험의 뜻이 달라질 수 있다. 그래서 고친 것을 허용 목록의 tools에 이유와 함께 적어야 한다.
+// 적는 것은 신고일 뿐이고 승인이 아니다 (바뀐 내용 전체는 독립 검토가 본다).
+const FAKE_TOOL = "tools/fake-claude-script.cjs"; // 감시하는 파일
+const OTHER_TOOL = "tools/selftest.mjs"; // 감시하지 않는 파일
+const TOOL_FILES = { [FAKE_TOOL]: "// 가짜\nanswer(1);\n", [OTHER_TOOL]: "// 점검\n" };
+let toolRepoDir = null;
+function toolRepo() {
+  if (!toolRepoDir) {
+    toolRepoDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "check-fixtures-tools-")));
+    cleanup.push(toolRepoDir);
+    for (const [rel, text] of Object.entries({ ...ORIGINAL, ...TOOL_FILES })) put(toolRepoDir, rel, text);
+    git(toolRepoDir, "init", "-q");
+    git(toolRepoDir, "add", "-A");
+    git(toolRepoDir, "commit", "-q", "-m", "base");
+  } else {
+    git(toolRepoDir, "rm", "-q", "--cached", "--ignore-unmatch", "tools/argv-case.mjs");
+    fs.rmSync(path.join(toolRepoDir, "tools", "argv-case.mjs"), { force: true });
+    for (const [rel, text] of Object.entries({ ...ORIGINAL, ...TOOL_FILES })) put(toolRepoDir, rel, text);
+  }
+  return toolRepoDir;
+}
+const reported = (file, reason = "선택 기능을 더함") => allow({ tools: [{ file, reason }] });
+
+test("도구 파일 감시: 감시하는 도구를 고치고 신고하지 않으면 실패하고, 어느 파일인지 알려 준다", needsGit, () => {
+  const dir = toolRepo();
+  put(dir, FAKE_TOOL, "// 가짜\nanswer(2);\n");
+  const r = tool(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes(FAKE_TOOL), r.out);
+});
+
+test("도구 파일 감시: 줄을 더하기만 해도 신고하지 않으면 실패한다", needsGit, () => {
+  const dir = toolRepo();
+  put(dir, FAKE_TOOL, `${TOOL_FILES[FAKE_TOOL]}answer(3);\n`);
+  const r = tool(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes(FAKE_TOOL), r.out);
+});
+
+test("도구 파일 감시: 고친 파일과 이유를 신고하면 통과하고, 이유와 함께 승인이 아니라고 보여 준다", needsGit, () => {
+  const dir = toolRepo();
+  put(dir, FAKE_TOOL, "// 가짜\nanswer(2);\n");
+  put(dir, ALLOWED, reported(FAKE_TOOL, "표준 입력이 닫히는지 보는 기능"));
+  const r = tool(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.out.includes(FAKE_TOOL) && r.out.includes("표준 입력이 닫히는지 보는 기능"), r.out);
+  assert.match(r.out, /승인이 아닙니다/);
+});
+
+test("도구 파일 감시: 신고만 있고 실제로는 달라지지 않았으면 실패한다", needsGit, () => {
+  const dir = toolRepo();
+  put(dir, ALLOWED, reported(FAKE_TOOL));
+  const r = tool(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes(FAKE_TOOL), r.out);
+});
+
+test("도구 파일 감시: 이유가 없거나, 감시하지 않는 파일을 적었거나, 두 번 적었으면 실패한다", needsGit, () => {
+  const dir = toolRepo();
+  put(dir, FAKE_TOOL, "// 가짜\nanswer(2);\n");
+  put(dir, ALLOWED, reported(FAKE_TOOL, " "));
+  const noReason = tool(dir);
+  assert.equal(noReason.code, 1, noReason.out);
+  assert.match(noReason.out, /이유\(reason\)/);
+  put(dir, FAKE_TOOL, TOOL_FILES[FAKE_TOOL]);
+  put(dir, OTHER_TOOL, "// 점검 2\n");
+  put(dir, ALLOWED, reported(OTHER_TOOL));
+  const notWatched = tool(dir);
+  assert.equal(notWatched.code, 1, notWatched.out);
+  assert.ok(notWatched.out.includes(OTHER_TOOL), notWatched.out);
+  // 꼴만 보는 부분 (프로그램을 띄우지 않는다)
+  const one = { file: FAKE_TOOL, reason: "이유" };
+  assert.deepEqual(readToolReports(allow({ tools: [one] })), { tools: [one], problems: [] });
+  assert.deepEqual(readToolReports(allow({})), { tools: [], problems: [] }, "tools 칸이 없으면 신고가 없는 것이다");
+  assert.deepEqual(readToolReports(null), { tools: [], problems: [] });
+  for (const tools of [{}, ["글"], [{ reason: "이유" }], [one, one]]) assert.equal(readToolReports(allow({ tools })).problems.length, 1, JSON.stringify(tools));
+});
+
+test("도구 파일 감시: 감시하는 도구를 지우면 실패한다", needsGit, () => {
+  const dir = toolRepo();
+  fs.rmSync(path.join(dir, ...FAKE_TOOL.split("/")));
+  const r = tool(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes(FAKE_TOOL), r.out);
+});
+
+test("도구 파일 감시: 감시하지 않는 파일을 고친 것은 통과하고, 감시하는 파일은 정해진 다섯 개다", needsGit, () => {
+  const dir = toolRepo();
+  put(dir, OTHER_TOOL, "// 점검 2\n");
+  const r = tool(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual([...WATCHED_TOOLS].sort(), ["tools/argv-case.mjs", "tools/check-fixtures.mjs", "tools/check-tests-lib.mjs", "tools/fake-bin.mjs", FAKE_TOOL].sort());
+  for (const rel of WATCHED_TOOLS) assert.ok(isFile(path.join(ROOT, ...rel.split("/"))), `이 저장소에 없는 파일을 감시하고 있다: ${rel}`);
+});
+
+test("도구 파일 감시: 합쳐질 지점에 없던 새 도구 파일은 신고하지 않아도 통과한다", needsGit, () => {
+  const dir = toolRepo();
+  put(dir, "tools/argv-case.mjs", "// 새 도구\n");
+  git(dir, "add", "tools/argv-case.mjs");
+  const r = tool(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+// ── 기존 시험 파일에 더해진 줄 알림 (판정은 바꾸지 않는다) ──
+test("더해진 줄 알림: 사이에 끼어든 줄은 파일 이름과 줄 번호를 알리고, 판정은 통과다", needsGit, () => {
+  const dir = freshRepo();
+  put(dir, OLD_TEST, ORIGINAL[OLD_TEST].replace("  check(2);", "  if (skip) return;\n  check(2);"));
+  const r = tool(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /test\/old\.test\.js: 사이에 끼어든 줄 1개 \(6번째 줄\)/);
+  assert.doesNotMatch(r.out, /끝에 덧붙은 줄/);
+});
+
+test("더해진 줄 알림: 파일 끝에 덧붙은 줄은 끼어든 줄과 구분하고, 둘 다 있으면 따로 센다", needsGit, () => {
+  const more = 'test("새 시험", () => {\n  check(9);\n});\n';
+  const dir = freshRepo();
+  put(dir, OLD_TEST, ORIGINAL[OLD_TEST] + more);
+  const r = tool(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /test\/old\.test\.js: 파일 끝에 덧붙은 줄 3개 \(8~10번째 줄\)/);
+  assert.doesNotMatch(r.out, /끼어든 줄/);
+  // 마지막 줄이 있던 줄('});')과 같아도, 덧붙은 것을 끼어든 것으로 세지 않는다
+  const both = addedLines(ORIGINAL[OLD_TEST], ORIGINAL[OLD_TEST].replace("  check(1);", "  stub();\n  check(1);") + more);
+  assert.deepEqual(both, { inserted: [3], appended: [9, 10, 11] });
+  // 있던 줄을 고친 파일에서도, 고친 자리에 새로 생긴 줄을 센다
+  assert.deepEqual(addedLines("a\nb\nc\n", "a\nB\nc\n\n"), { inserted: [2], appended: [4] });
+  assert.deepEqual(addedLines("a\r\nb\r\n", "a\nb"), { inserted: [], appended: [] });
+});
+
+test("더해진 줄 알림: 더해진 줄이 없으면 알리지 않는다", needsGit, () => {
+  const dir = freshRepo();
+  put(dir, HELPER, "기준선에 이름이 없는 파일\n둘\n셋\n");
+  const r = tool(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /끼어든 줄|덧붙은 줄/);
+});
+
+test("더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 알림 때문에 판정이 바뀌지 않는다", needsGit, () => {
+  const dir = freshRepo();
+  put(dir, OLD_TEST, ORIGINAL[OLD_TEST].replace("  check(1);", "  check(1, loose);") + "// 끝\n");
+  const bad = tool(dir);
+  assert.equal(bad.code, 1, bad.out);
+  assert.match(bad.out, /문제 1건/);
+  assert.match(bad.out, /사이에 끼어든 줄 1개 \(3번째 줄\)/);
+  assert.match(bad.out, /파일 끝에 덧붙은 줄 1개 \(8번째 줄\)/);
+  put(dir, ALLOWED, allow({ lines: [{ file: OLD_TEST, line: "  check(1);", reason: "승인된 한 줄" }] }));
+  assert.equal(tool(dir).code, 0);
+});

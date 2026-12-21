@@ -513,7 +513,19 @@
         "test/check-fixtures.test.js › 도구: 비교 지점을 주지 않으면 '확인하지 못함'으로 끝난다",
         "test/check-fixtures.test.js › 도구: 비교 지점은 환경변수(CHECK_FIXTURES_BASE)로도 줄 수 있다",
         "test/check-fixtures.test.js › 도구: 비교 지점의 이름이 옵션처럼 생겼거나 이상한 글자가 있으면 git에 넘기지 않는다",
-        "test/check-fixtures.test.js › 도구: git을 찾지 못하면 '확인하지 못함'으로 끝난다"
+        "test/check-fixtures.test.js › 도구: git을 찾지 못하면 '확인하지 못함'으로 끝난다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 감시하는 도구를 고치고 신고하지 않으면 실패하고, 어느 파일인지 알려 준다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 줄을 더하기만 해도 신고하지 않으면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 고친 파일과 이유를 신고하면 통과하고, 이유와 함께 승인이 아니라고 보여 준다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 신고만 있고 실제로는 달라지지 않았으면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 이유가 없거나, 감시하지 않는 파일을 적었거나, 두 번 적었으면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 감시하는 도구를 지우면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 감시하지 않는 파일을 고친 것은 통과하고, 감시하는 파일은 정해진 다섯 개다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 합쳐질 지점에 없던 새 도구 파일은 신고하지 않아도 통과한다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 사이에 끼어든 줄은 파일 이름과 줄 번호를 알리고, 판정은 통과다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 파일 끝에 덧붙은 줄은 끼어든 줄과 구분하고, 둘 다 있으면 따로 센다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 더해진 줄이 없으면 알리지 않는다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 알림 때문에 판정이 바뀌지 않는다"
       ]
     }
   ],
@@ -840,7 +852,19 @@
         "test/check-fixtures.test.js › 도구: 비교 지점을 찾을 수 없으면 통과로 치지 않고 '확인하지 못함'으로 끝난다",
         "test/check-fixtures.test.js › 도구: 비교 지점을 주지 않으면 '확인하지 못함'으로 끝난다",
         "test/check-fixtures.test.js › 도구: 비교 지점은 환경변수(CHECK_FIXTURES_BASE)로도 줄 수 있다",
-        "test/check-fixtures.test.js › 도구: 비교 지점의 이름이 옵션처럼 생겼거나 이상한 글자가 있으면 git에 넘기지 않는다"
+        "test/check-fixtures.test.js › 도구: 비교 지점의 이름이 옵션처럼 생겼거나 이상한 글자가 있으면 git에 넘기지 않는다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 감시하는 도구를 고치고 신고하지 않으면 실패하고, 어느 파일인지 알려 준다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 줄을 더하기만 해도 신고하지 않으면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 고친 파일과 이유를 신고하면 통과하고, 이유와 함께 승인이 아니라고 보여 준다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 신고만 있고 실제로는 달라지지 않았으면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 이유가 없거나, 감시하지 않는 파일을 적었거나, 두 번 적었으면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 감시하는 도구를 지우면 실패한다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 감시하지 않는 파일을 고친 것은 통과하고, 감시하는 파일은 정해진 다섯 개다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 합쳐질 지점에 없던 새 도구 파일은 신고하지 않아도 통과한다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 사이에 끼어든 줄은 파일 이름과 줄 번호를 알리고, 판정은 통과다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 파일 끝에 덧붙은 줄은 끼어든 줄과 구분하고, 둘 다 있으면 따로 센다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 더해진 줄이 없으면 알리지 않는다",
+        "test/check-fixtures.test.js › 더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 알림 때문에 판정이 바뀌지 않는다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",
