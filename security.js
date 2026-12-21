@@ -303,7 +303,7 @@ export function isLooseFile(file, { platform = process.platform } = {}) {
  */
 export function countAlerts(lines, sinceMs) {
   const kinds = [
-    ["stranger", /\[WARNING\] 거부: user=/], // 허용되지 않은 사람이 봇에 말을 걺
+    ["stranger", /\[WARNING\] 거부(?:\(슬래시\))?: user=/], // 허용되지 않은 사람이 봇에 말을 걺
     ["unlockFail", /잠금 해제 실패\(/],
     ["lockedRequest", /잠긴 상태에서 요청 거부/],
     ["approvalFail", /승인 버튼 거부|승인 코드 실패\(/],

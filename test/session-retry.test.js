@@ -115,3 +115,16 @@ test("대화 이어 가기: 대화가 정말 사라졌으면 새 대화로 한 �
     assert.equal(r.session, "new");
   }
 });
+
+test("대화 이어 가기: 일을 하지 않았다는 것이 확실하지 않으면 다시 실행하지 않는다", { skip }, async () => {
+  const cases = {
+    "스트림 방식인데 결과 줄이 없음": { stream: true, step: { out: [], stderr: GONE, exit: 1 } },
+    "한 번에 받는 방식인데 출력이 있음": { stream: false, step: { out: [failed(2)], stderr: GONE, exit: 1 } },
+    "사라졌다는 대화가 이어 가던 대화가 아님": { stream: true, step: { out: [failed(0)], stderr: GONE + "er", exit: 1 } },
+  };
+  for (const [name, { stream, step }] of Object.entries(cases)) {
+    const r = await ask([step, { out: [result("두 번째 실행", "new")] }], { stream });
+    assert.deepEqual(r.calls, ["old"], name);
+    assert.doesNotMatch(r.posts, /두 번째 실행/, name);
+  }
+});

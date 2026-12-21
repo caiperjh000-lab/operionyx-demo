@@ -349,6 +349,28 @@
         "test/session-retry.test.js › 대화 이어 가기: 일을 시작한 뒤에 실패했으면, 오류 출력에 그 문구가 있어도 다시 실행하지 않는다",
         "test/session-retry.test.js › 대화 이어 가기: 대화가 정말 사라졌으면 새 대화로 한 번 다시 실행한다"
       ]
+    },
+    {
+      "task": "fix-features",
+      "tests": [
+        "test/session-retry.test.js › 대화 이어 가기: 일을 하지 않았다는 것이 확실하지 않으면 다시 실행하지 않는다",
+        "test/stop-during.test.js › 중단: 자동 요약을 하는 동안 !중단하면, 이어서 하려던 작업을 시작하지 않는다",
+        "test/stop-during.test.js › 중단: 자동 요약이 끝났다는 글을 올리는 동안 !중단해도, 이어서 하려던 작업을 시작하지 않는다",
+        "test/stop-during.test.js › 중단: 예약 작업이 시작한다는 글을 올리는 동안 !중단하면, 그 예약 작업을 시작하지 않는다",
+        "test/stop-during.test.js › 중단: 중단한 뒤에 새로 보낸 작업은 그대로 실행한다",
+        "test/stop-during.test.js › 초기화: 작업하는 도중에 !초기화하면, 작업이 끝난 뒤 다음 요청은 새 대화로 시작한다",
+        "test/feature-promises.test.js › 검토: 비밀 파일(.env 등)과 DENY_RULES로 막은 파일의 내용은 리뷰어에게 넘기지 않는다",
+        "test/feature-promises.test.js › 검토: 답변만 고치는 요청에서 오너가 판정대로 답변을 다시 쓰면, 파일이 그대로여도 확인을 거쳐 완료로 끝난다",
+        "test/feature-promises.test.js › 검토: 문장 속에 인용한 판정 문구는 판정으로 보지 않는다",
+        "test/feature-promises.test.js › 검토: 요청이 길어도 첨부한 이미지의 위치는 리뷰어에게 넘긴다",
+        "test/feature-promises.test.js › 검토: 대화가 길어졌으면 검토가 끝난 뒤에도 정리하라고 안내한다",
+        "test/feature-promises.test.js › 예약: 허용 목록에서 빠진 사람이 만든 예약은 실행하지 않고 알린다",
+        "test/feature-promises.test.js › 하루 실행 한도: 두 채널에서 동시에 시켜도 한도를 넘겨 실행하지 않는다",
+        "test/feature-promises.test.js › 비밀값 가리기: 요청과 예약에 적은 키가 기록 파일(audit.log)에 그대로 남지 않는다",
+        "test/feature-promises.test.js › 비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다",
+        "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다",
+        "test/feature-promises.test.js › 보안 점검: 허용되지 않은 사람이 쓴 슬래시 명령도 센다"
+      ]
     }
   ],
   "reasons": {
@@ -502,7 +524,23 @@
         "test/session-retry.test.js › 대화 이어 가기: 성공한 답변이나 경고에 '대화를 찾을 수 없다'는 문구가 있어도 다시 실행하지 않는다",
         "test/session-retry.test.js › 대화 이어 가기: Claude가 읽은 파일에 그 문구가 있어도 다시 실행하지 않는다",
         "test/session-retry.test.js › 대화 이어 가기: 일을 시작한 뒤에 실패했으면, 오류 출력에 그 문구가 있어도 다시 실행하지 않는다",
-        "test/session-retry.test.js › 대화 이어 가기: 대화가 정말 사라졌으면 새 대화로 한 번 다시 실행한다"
+        "test/session-retry.test.js › 대화 이어 가기: 대화가 정말 사라졌으면 새 대화로 한 번 다시 실행한다",
+        "test/session-retry.test.js › 대화 이어 가기: 일을 하지 않았다는 것이 확실하지 않으면 다시 실행하지 않는다",
+        "test/stop-during.test.js › 중단: 자동 요약을 하는 동안 !중단하면, 이어서 하려던 작업을 시작하지 않는다",
+        "test/stop-during.test.js › 중단: 자동 요약이 끝났다는 글을 올리는 동안 !중단해도, 이어서 하려던 작업을 시작하지 않는다",
+        "test/stop-during.test.js › 중단: 예약 작업이 시작한다는 글을 올리는 동안 !중단하면, 그 예약 작업을 시작하지 않는다",
+        "test/stop-during.test.js › 중단: 중단한 뒤에 새로 보낸 작업은 그대로 실행한다",
+        "test/stop-during.test.js › 초기화: 작업하는 도중에 !초기화하면, 작업이 끝난 뒤 다음 요청은 새 대화로 시작한다",
+        "test/feature-promises.test.js › 검토: 비밀 파일(.env 등)과 DENY_RULES로 막은 파일의 내용은 리뷰어에게 넘기지 않는다",
+        "test/feature-promises.test.js › 검토: 답변만 고치는 요청에서 오너가 판정대로 답변을 다시 쓰면, 파일이 그대로여도 확인을 거쳐 완료로 끝난다",
+        "test/feature-promises.test.js › 검토: 문장 속에 인용한 판정 문구는 판정으로 보지 않는다",
+        "test/feature-promises.test.js › 검토: 요청이 길어도 첨부한 이미지의 위치는 리뷰어에게 넘긴다",
+        "test/feature-promises.test.js › 검토: 대화가 길어졌으면 검토가 끝난 뒤에도 정리하라고 안내한다",
+        "test/feature-promises.test.js › 예약: 허용 목록에서 빠진 사람이 만든 예약은 실행하지 않고 알린다",
+        "test/feature-promises.test.js › 하루 실행 한도: 두 채널에서 동시에 시켜도 한도를 넘겨 실행하지 않는다",
+        "test/feature-promises.test.js › 비밀값 가리기: 요청과 예약에 적은 키가 기록 파일(audit.log)에 그대로 남지 않는다",
+        "test/feature-promises.test.js › 비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다",
+        "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
@@ -537,7 +575,17 @@
         "test/check-tests.test.js › 도구 실행: 비교할 지점에 늘 있는 자리의 기준선 파일이 있으면, 다른 자리의 기준선 파일로 읽은 실행은 (그 파일이 그 지점에 있어도) 통과시키지 않는다",
         "test/check-tests.test.js › 안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 자기가 시작한 안쪽 실행 안에서는(CHECK_TESTS_INNER_RUN) 이 파일을 또 돌리지 않는다",
         "test/check-tests.test.js › 안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 안쪽 실행에 표시(CHECK_TESTS_INNER_RUN)를 넣고 바깥의 NODE_OPTIONS는 넘기지 않는다",
-        "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점에 기준선 파일이 아직 없으면(내 작업이 한 커밋으로 합쳐져 main에 들어간 뒤 등), 받아 둔 origin/main의 기준선 파일과 비교한다"
+        "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점에 기준선 파일이 아직 없으면(내 작업이 한 커밋으로 합쳐져 main에 들어간 뒤 등), 받아 둔 origin/main의 기준선 파일과 비교한다",
+        "test/feature-promises.test.js › 검토: 비밀 파일(.env 등)과 DENY_RULES로 막은 파일의 내용은 리뷰어에게 넘기지 않는다",
+        "test/feature-promises.test.js › 검토: 답변만 고치는 요청에서 오너가 판정대로 답변을 다시 쓰면, 파일이 그대로여도 확인을 거쳐 완료로 끝난다",
+        "test/feature-promises.test.js › 검토: 문장 속에 인용한 판정 문구는 판정으로 보지 않는다",
+        "test/feature-promises.test.js › 검토: 요청이 길어도 첨부한 이미지의 위치는 리뷰어에게 넘긴다",
+        "test/feature-promises.test.js › 검토: 대화가 길어졌으면 검토가 끝난 뒤에도 정리하라고 안내한다",
+        "test/feature-promises.test.js › 예약: 허용 목록에서 빠진 사람이 만든 예약은 실행하지 않고 알린다",
+        "test/feature-promises.test.js › 하루 실행 한도: 두 채널에서 동시에 시켜도 한도를 넘겨 실행하지 않는다",
+        "test/feature-promises.test.js › 비밀값 가리기: 요청과 예약에 적은 키가 기록 파일(audit.log)에 그대로 남지 않는다",
+        "test/feature-promises.test.js › 비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다",
+        "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",
