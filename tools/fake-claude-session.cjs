@@ -8,6 +8,7 @@
 //              "wait": true이면 FAKE_GO 파일이 생길 때까지 답하지 않는다 (일하는 도중을 흉내 낸다. 그래도 30초 뒤에는 스스로 끝난다)
 // FAKE_CALLS : 불릴 때마다 받은 --resume 값을 한 줄씩 적는 파일 (없으면 null)
 // FAKE_INPUT : (선택) 불릴 때마다 표준 입력으로 받은 글을 JSON 문자열로 한 줄씩 적는 파일
+// FAKE_ENV   : (선택) 불릴 때마다 받은 환경변수 가운데 역할마다 다르게 주는 것을 한 줄씩 적는 파일
 //
 // 윈도우에서는 스크립트를 바로 실행할 수 없어서, 시험이 이것을 실행 파일(.exe)로 묶어 쓴다.
 const fs = require("fs");
@@ -24,6 +25,7 @@ function answer() {
   const n = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").length : 0;
   fs.appendFileSync(file, JSON.stringify(args.includes("--resume") ? args[args.indexOf("--resume") + 1] : null) + "\n");
   if (process.env.FAKE_INPUT) fs.appendFileSync(process.env.FAKE_INPUT, JSON.stringify(input) + "\n");
+  if (process.env.FAKE_ENV) fs.appendFileSync(process.env.FAKE_ENV, JSON.stringify({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY }) + "\n");
   const step = JSON.parse(fs.readFileSync(process.env.FAKE_STEPS, "utf8"))[n] || { stderr: "(단계 없음)", exit: 9 };
   if (step.wait && !fs.existsSync(process.env.FAKE_GO)) {
     const until = Date.now() + 30_000;

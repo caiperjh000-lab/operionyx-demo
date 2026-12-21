@@ -1,0 +1,204 @@
+// 오래 남는 기억(Claude Code의 메모리 파일)을 디스코드에서 보고 고치고 지우는 명령, 저장되면 알리는 것, 검토 역할에게는 보여주지 않는 것을 확인한다.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fakeClaudeBin } from "../tools/fake-bin.mjs";
+
+const FAKE = fakeClaudeBin("fake-claude-session.cjs");
+const skip = FAKE ? false : "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)";
+
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bot-notes-")));
+const ws = path.join(tmp, "ws");
+const mem = path.join(tmp, "claude", "projects", ws.replace(/[^A-Za-z0-9]/g, "-"), "memory");
+const [stepsFile, callsFile, envFile, goFile] = ["steps.json", "calls.jsonl", "env.jsonl", "go"].map((f) => path.join(tmp, f));
+fs.mkdirSync(ws);
+fs.mkdirSync(mem, { recursive: true });
+Object.assign(process.env, {
+  DISCORD_BOT_TOKEN: "test-token",
+  ALLOWED_USER_IDS: "1",
+  CLAUDE_BIN: FAKE || process.execPath,
+  CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
+  STATE_DIR: path.join(tmp, "state"),
+  WORKING_DIR: ws,
+  FAKE_STEPS: stepsFile,
+  FAKE_CALLS: callsFile,
+  FAKE_ENV: envFile,
+  FAKE_GO: goFile,
+  REVIEW_MODE: "command",
+  ARBITER_MODE: "on",
+  PERSONAS: "false",
+  PROGRESS: "true",
+  APPROVALS: "false",
+  SANDBOX: "false",
+  REDACT_SECRETS: "true",
+  SHOW_USAGE: "false",
+  DAILY_RUN_LIMIT: "0",
+  COMPACT_AFTER_RUNS: "0",
+  COMPACT_AFTER_TOKENS: "0",
+  ALLOWED_TOOLS: "Read,Edit,Write,Glob,Grep",
+});
+delete process.env.TOTP_SECRET;
+delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY;
+const bot = await import("../bot.js");
+
+const file = (name) => path.join(mem, name);
+const read = (name) => fs.readFileSync(file(name), "utf8");
+const note = (name, text) => `---\nname: ${name}\ndescription: ${text}\nmetadata:\n  type: feedback\n  modified: 2026-12-21T04:02:42.917Z\n---\n\n${text}\n`;
+function setNotes(files, index = Object.keys(files).map((f) => `- [${f}](${f}) — 옛 설명`).join("\n") + "\n") {
+  fs.rmSync(mem, { recursive: true, force: true });
+  fs.mkdirSync(mem, { recursive: true });
+  for (const [f, t] of Object.entries(files)) fs.writeFileSync(file(f), note(f.replace(/\.md$/, ""), t));
+  fs.writeFileSync(file("MEMORY.md"), index);
+}
+const say = (text) => ({ out: [{ type: "result", subtype: "success", is_error: false, result: text, session_id: "s", num_turns: 1, usage: {} }] });
+
+let seq = 0;
+async function ask(text, { steps = [], cid = `notes-${++seq}`, stream = false } = {}) {
+  for (const f of [callsFile, envFile, goFile]) fs.rmSync(f, { force: true });
+  fs.writeFileSync(stepsFile, JSON.stringify(steps));
+  const posts = [];
+  const push = async (t) => void posts.push(String(t));
+  await bot.handleMessage({ text, channelId: cid, authorId: "1", attachments: [], reply: push, send: push, typing: () => () => {}, ...(stream && { status: async () => ({ edit: async () => {}, remove: async () => {} }) }) });
+  return posts.join("\n");
+}
+
+test("기억 명령: 저장된 기억을 번호와 함께 보여주고, 없으면 시키는 법을 알려준다", async () => {
+  setNotes({ "a.md": "답변은 짧게", "b.md": "파일 이름은 영어로" });
+  const out = await ask("!기억");
+  assert.match(out, /1[\s\S]*답변은 짧게[\s\S]*2[\s\S]*파일 이름은 영어로/);
+  setNotes({}, "");
+  assert.match(await ask("!기억 목록"), /계속 기억해줘/);
+});
+
+test("기억 명령: 고치면 기억 파일과 목차가 함께 바뀌고, 나머지 기억은 그대로다", async () => {
+  setNotes({ "a.md": "답변은 짧게", "b.md": "파일 이름은 영어로" });
+  const cid = "edit";
+  await ask("!기억", { cid });
+  assert.match(await ask("!기억 수정 1 답변은 자세하게\n이유도 함께", { cid }), /고쳤어요/);
+  assert.match(read("a.md"), /^---\nname: a\n/);
+  assert.match(read("a.md"), /\n---\n\n답변은 자세하게\n이유도 함께\n$/);
+  assert.doesNotMatch(read("a.md") + read("MEMORY.md"), /답변은 짧게|2026-12-21T04:02:42/);
+  assert.match(read("MEMORY.md"), /^- \[[^\]]+\]\(a\.md\) — 답변은 자세하게 이유도 함께\n- \[b\.md\]\(b\.md\) — 옛 설명\n$/);
+  assert.equal(read("b.md"), note("b", "파일 이름은 영어로"));
+});
+
+test("기억 명령: 지우면 기억 파일과 목차에서 함께 없어지고, 지운 내용을 다시 보여준다", async () => {
+  setNotes({ "a.md": "답변은 짧게", "b.md": "파일 이름은 영어로" });
+  const cid = "del";
+  await ask("!기억", { cid });
+  const out = await ask("!기억 삭제 1", { cid });
+  assert.match(out, /지웠어요[\s\S]*답변은 짧게/);
+  assert.ok(!fs.existsSync(file("a.md")));
+  assert.equal(read("MEMORY.md"), "- [b.md](b.md) — 옛 설명\n");
+});
+
+test("기억 명령: 목록을 본 뒤에 기억이 달라졌으면, 엉뚱한 것을 지우지 않고 목록을 다시 보여준다", async () => {
+  setNotes({ "a.md": "답변은 짧게", "b.md": "파일 이름은 영어로" });
+  assert.match(await ask("!기억 삭제 1", { cid: "stale" }), /번호를 확인[\s\S]*답변은 짧게/); // 목록을 본 적이 없음
+  setNotes({ "b.md": "파일 이름은 영어로", "a.md": "답변은 짧게" });
+  assert.match(await ask("!기억 삭제 1", { cid: "stale" }), /번호를 확인/);
+  assert.ok(fs.existsSync(file("a.md")) && fs.existsSync(file("b.md")));
+  assert.match(await ask("!기억 삭제 7", { cid: "stale" }), /번호가 없어요/);
+});
+
+test("기억 명령: 파일 없이 목차에만 적힌 기억도 보이고, 지울 수 있다", async () => {
+  setNotes({ "a.md": "답변은 짧게" }, "# 기억\n\n- [a](a.md) — 짧게\n- 회의는 화요일\n");
+  const cid = "line";
+  assert.match(await ask("!기억", { cid }), /회의는 화요일/);
+  await ask("!기억 삭제 2", { cid });
+  assert.equal(read("MEMORY.md"), "# 기억\n\n- [a](a.md) — 짧게\n");
+});
+
+test("기억 명령: 목차가 기억 폴더 밖의 파일이나 바로가기를 가리켜도 그 파일은 읽거나 지우지 않는다", async () => {
+  const outside = path.join(tmp, "outside.md");
+  fs.writeFileSync(outside, "바깥 파일의 비밀 내용");
+  setNotes({}, "- [x](../../../../outside.md) — 바깥\n- [y](link.md) — 바로가기\n");
+  try {
+    fs.symlinkSync(outside, file("link.md"));
+  } catch {
+    // 윈도우에서는 바로가기를 만들 권한이 없을 수 있다
+  }
+  const cid = "outside";
+  assert.doesNotMatch(await ask("!기억", { cid }), /비밀 내용/);
+  await ask("!기억 삭제 1", { cid });
+  assert.equal(fs.readFileSync(outside, "utf8"), "바깥 파일의 비밀 내용");
+});
+
+test("기억 명령: 슬래시 명령을 고르면 같은 뜻의 느낌표 명령으로 바뀐다", () => {
+  const opt = (o) => (k) => o[k] ?? null;
+  assert.ok(bot.slashCommands().some((c) => c.name === "기억"));
+  assert.equal(bot.slashToText("기억", opt({}), "목록"), "!memory");
+  assert.equal(bot.slashToText("기억", opt({ 번호: 2 }), "보기"), "!memory show 2");
+  assert.equal(bot.slashToText("기억", opt({ 번호: 2, 내용: "짧게" }), "수정"), "!memory edit 2 짧게");
+  assert.equal(bot.slashToText("기억", opt({ 번호: 2 }), "삭제"), "!memory del 2");
+});
+
+test("기억 명령: Claude가 일하는 중에는 기억을 고치거나 지우지 않는다", { skip }, async () => {
+  setNotes({ "a.md": "답변은 짧게" });
+  await ask("!기억", { cid: "busy" });
+  const work = ask("일해줘", { steps: [{ ...say("끝"), wait: true }], cid: "worker" });
+  while (!fs.existsSync(callsFile)) await new Promise((r) => setTimeout(r, 20));
+  const posts = [];
+  await bot.handleMessage({ text: "!기억 삭제 1", channelId: "busy", authorId: "1", attachments: [], reply: async (t) => posts.push(String(t)), send: async () => {}, typing: () => () => {} });
+  fs.writeFileSync(goFile, "");
+  await work;
+  assert.match(posts.join(), /끝난 뒤/);
+  assert.ok(fs.existsSync(file("a.md")));
+});
+
+test("기억 알림: 일하면서 기억을 더하거나 고치거나 지우면 답변 아래에 한 번만 알린다", { skip }, async () => {
+  setNotes({ "a.md": "답변은 짧게" });
+  await ask("안녕", { steps: [say("네")] }); // 지금 상태를 알게 한다
+  const index = "- [a](a.md) — 짧게\n- [b](b.md) — 영어\n";
+  const added = await ask("앞으로 파일 이름은 영어로 해줘", { steps: [{ ...say("네"), write: { [file("b.md")]: note("b", "파일 이름은 영어로"), [file("MEMORY.md")]: index } }] });
+  assert.match(added, /🧠 기억했어요: 파일 이름은 영어로/);
+  assert.doesNotMatch(added, /답변은 짧게/);
+  assert.doesNotMatch(await ask("고마워", { steps: [say("네")] }), /🧠/);
+  assert.match(await ask("바꿔줘", { steps: [{ ...say("네"), write: { [file("b.md")]: note("b", "파일 이름은 한글로") } }] }), /🧠 기억을 고쳤어요: 파일 이름은 한글로/);
+  await ask("!기억", { cid: "me" });
+  await ask("!기억 삭제 2", { cid: "me" });
+  assert.doesNotMatch(await ask("고마워", { steps: [say("네")] }), /🧠/); // 내가 지운 것은 다시 알리지 않는다
+});
+
+test("기억 알림: 비밀값처럼 보이는 것이 저장되면 가려서 보여주고, 지우라고 경고한다", { skip }, async () => {
+  setNotes({});
+  await ask("안녕", { steps: [say("네")] });
+  const key = "ghp_" + "a1B2".repeat(9);
+  const out = await ask("기억해줘", { steps: [{ ...say("네"), write: { [file("k.md")]: note("k", `깃허브 토큰은 ${key}`) } }] });
+  assert.match(out, /비밀값[\s\S]*지워/);
+  assert.ok(!out.includes(key));
+  assert.ok(!(await ask("!기억")).includes(key));
+});
+
+test("기억 분리: 리뷰어와 중재자에게는 기억을 끄고, 오너에게는 켜 둔다", { skip }, async () => {
+  setNotes({ "a.md": "답변은 짧게" });
+  const CR = "틀렸어요.\nPROGRESS: NO\nVERDICT: CHANGES_REQUESTED";
+  await ask("!검토 설명해줘", { steps: [say("설명 1"), say(CR), say("설명 2"), say(CR), say("RULING: ACCEPT")] });
+  const off = fs.readFileSync(envFile, "utf8").trim().split("\n").map((l) => JSON.parse(l).CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null);
+  assert.deepEqual(off, [null, "1", null, "1", "1"]);
+});
+
+test("기억 알림: 이유와 적용 방법이 길게 붙은 기억은 핵심만 알리고, 보기 명령으로는 전부 보여준다", { skip }, async () => {
+  setNotes({});
+  await ask("안녕", { steps: [say("네")] });
+  const long = "보고서는 결론부터 쓴다.\n\n**Why:** 사용자가 직접 요청했다.";
+  const out = await ask("기억해줘", { steps: [{ ...say("네"), write: { [file("r.md")]: `---\nname: r\n---\n\n${long}\n` } }], cid: "gist" });
+  assert.match(out, /🧠 기억했어요: 보고서는 결론부터 쓴다\./);
+  assert.doesNotMatch(out + (await ask("!기억", { cid: "gist" })), /Why/);
+  assert.match(await ask("!기억 보기 1", { cid: "gist" }), /사용자가 직접 요청했다/);
+});
+
+test("기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다", { skip }, async () => {
+  setNotes({ "a.md": "짐작한 곳의 기억" });
+  const real = path.join(tmp, "real-memory");
+  fs.mkdirSync(real);
+  fs.writeFileSync(path.join(real, "c.md"), note("c", "진짜 기억"));
+  const init = { type: "system", subtype: "init", memory_paths: { auto: real + path.sep } };
+  const out = await ask("안녕", { steps: [{ out: [init, ...say("네").out] }], stream: true });
+  assert.doesNotMatch(out, /🧠/); // 원래 있던 기억을 새 기억으로 알리지 않는다
+  const list = await ask("!기억");
+  assert.match(list, /진짜 기억/);
+  assert.doesNotMatch(list, /짐작한 곳/);
+});

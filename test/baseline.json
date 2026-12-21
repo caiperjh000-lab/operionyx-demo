@@ -398,7 +398,20 @@
         "test/long-request.test.js › 긴 요청: 그보다 훨씬 길면 가운데만 줄이고, 처음과 끝은 남긴다",
         "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다",
         "test/long-request.test.js › 긴 답변: 파일을 바꾸지 않은 요청에서는 오너의 답변이 검토 대상이므로, 3,000자를 넘어도 끝까지 넘긴다",
-        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다"
+        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다",
+        "test/memory-notes.test.js › 기억 명령: 저장된 기억을 번호와 함께 보여주고, 없으면 시키는 법을 알려준다",
+        "test/memory-notes.test.js › 기억 명령: 고치면 기억 파일과 목차가 함께 바뀌고, 나머지 기억은 그대로다",
+        "test/memory-notes.test.js › 기억 명령: 지우면 기억 파일과 목차에서 함께 없어지고, 지운 내용을 다시 보여준다",
+        "test/memory-notes.test.js › 기억 명령: 목록을 본 뒤에 기억이 달라졌으면, 엉뚱한 것을 지우지 않고 목록을 다시 보여준다",
+        "test/memory-notes.test.js › 기억 명령: 파일 없이 목차에만 적힌 기억도 보이고, 지울 수 있다",
+        "test/memory-notes.test.js › 기억 명령: 목차가 기억 폴더 밖의 파일이나 바로가기를 가리켜도 그 파일은 읽거나 지우지 않는다",
+        "test/memory-notes.test.js › 기억 명령: 슬래시 명령을 고르면 같은 뜻의 느낌표 명령으로 바뀐다",
+        "test/memory-notes.test.js › 기억 명령: Claude가 일하는 중에는 기억을 고치거나 지우지 않는다",
+        "test/memory-notes.test.js › 기억 알림: 일하면서 기억을 더하거나 고치거나 지우면 답변 아래에 한 번만 알린다",
+        "test/memory-notes.test.js › 기억 알림: 비밀값처럼 보이는 것이 저장되면 가려서 보여주고, 지우라고 경고한다",
+        "test/memory-notes.test.js › 기억 분리: 리뷰어와 중재자에게는 기억을 끄고, 오너에게는 켜 둔다",
+        "test/memory-notes.test.js › 기억 알림: 이유와 적용 방법이 길게 붙은 기억은 핵심만 알리고, 보기 명령으로는 전부 보여준다",
+        "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
       ]
     }
   ],
@@ -598,7 +611,13 @@
         "test/long-request.test.js › 긴 요청: 그보다 훨씬 길면 가운데만 줄이고, 처음과 끝은 남긴다",
         "test/long-request.test.js › 긴 요청: 결정을 기다리는 메모에도 원래 요청의 처음과 끝이 남는다",
         "test/long-request.test.js › 긴 답변: 파일을 바꾸지 않은 요청에서는 오너의 답변이 검토 대상이므로, 3,000자를 넘어도 끝까지 넘긴다",
-        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다"
+        "test/long-request.test.js › 긴 요청: 가운데를 줄일 때 그림 글자를 반으로 쪼개지 않는다",
+        "test/memory-notes.test.js › 기억 명령: Claude가 일하는 중에는 기억을 고치거나 지우지 않는다",
+        "test/memory-notes.test.js › 기억 알림: 일하면서 기억을 더하거나 고치거나 지우면 답변 아래에 한 번만 알린다",
+        "test/memory-notes.test.js › 기억 알림: 비밀값처럼 보이는 것이 저장되면 가려서 보여주고, 지우라고 경고한다",
+        "test/memory-notes.test.js › 기억 분리: 리뷰어와 중재자에게는 기억을 끄고, 오너에게는 켜 둔다",
+        "test/memory-notes.test.js › 기억 알림: 이유와 적용 방법이 길게 붙은 기억은 핵심만 알리고, 보기 명령으로는 전부 보여준다",
+        "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
