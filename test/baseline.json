@@ -340,6 +340,15 @@
         "test/check-tests.test.js › 안쪽 실행: 이 시험 파일을 한 번 더 돌리는 시험은, 안쪽 실행에 표시(CHECK_TESTS_INNER_RUN)를 넣고 바깥의 NODE_OPTIONS는 넘기지 않는다",
         "test/check-tests.test.js › 도구 실행: 갈라져 나온 지점에 기준선 파일이 아직 없으면(내 작업이 한 커밋으로 합쳐져 main에 들어간 뒤 등), 받아 둔 origin/main의 기준선 파일과 비교한다"
       ]
+    },
+    {
+      "task": "fix-session-retry",
+      "tests": [
+        "test/session-retry.test.js › 대화 이어 가기: 성공한 답변이나 경고에 '대화를 찾을 수 없다'는 문구가 있어도 다시 실행하지 않는다",
+        "test/session-retry.test.js › 대화 이어 가기: Claude가 읽은 파일에 그 문구가 있어도 다시 실행하지 않는다",
+        "test/session-retry.test.js › 대화 이어 가기: 일을 시작한 뒤에 실패했으면, 오류 출력에 그 문구가 있어도 다시 실행하지 않는다",
+        "test/session-retry.test.js › 대화 이어 가기: 대화가 정말 사라졌으면 새 대화로 한 번 다시 실행한다"
+      ]
     }
   ],
   "reasons": {
@@ -489,7 +498,11 @@
         "test/review-flow.test.js › 리뷰어·중재자는 읽기 도구만 받고, 승인 없이 거부(dontAsk)로 돈다",
         "test/hardening.test.js › Claude에게 봇의 비밀값을 환경변수로 넘기지 않는다",
         "test/hardening.test.js › !lock은 하던 작업도 멈추고, 차례를 기다리던 작업도 시작하지 않는다",
-        "test/hardening.test.js › 기본 금지 규칙은 설정과 상관없이 항상 적용된다"
+        "test/hardening.test.js › 기본 금지 규칙은 설정과 상관없이 항상 적용된다",
+        "test/session-retry.test.js › 대화 이어 가기: 성공한 답변이나 경고에 '대화를 찾을 수 없다'는 문구가 있어도 다시 실행하지 않는다",
+        "test/session-retry.test.js › 대화 이어 가기: Claude가 읽은 파일에 그 문구가 있어도 다시 실행하지 않는다",
+        "test/session-retry.test.js › 대화 이어 가기: 일을 시작한 뒤에 실패했으면, 오류 출력에 그 문구가 있어도 다시 실행하지 않는다",
+        "test/session-retry.test.js › 대화 이어 가기: 대화가 정말 사라졌으면 새 대화로 한 번 다시 실행한다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",

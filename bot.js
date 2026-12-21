@@ -1444,16 +1444,15 @@ export async function runClaude(cid, prompt, opts = {}) {
     return { text: `⏱️ ${TIMEOUT_SEC}초 시간 초과로 중단했어요.`, ok: false, rec: null };
   }
 
-  // 저장된 세션이 사라졌으면(만료·삭제) 세션을 버리고 새로 한 번 더 시도
-  if (sess.id && !retried) {
-    const blob = (stderr + stdout).toLowerCase();
-    if (blob.includes("no conversation found") || blob.includes("session not found")) {
-      log.warn(`세션 ${sess.id} 을(를) 찾을 수 없어 새 세션으로 재시도`);
-      delete sessions[cid];
-      if (sess.note) sessions[cid] = noteFields(sess); // 전할 메모는 잃지 않게
-      saveJson(SESSIONS_FILE, sessions);
-      return runClaude(cid, prompt, { ...opts, retried: true });
-    }
+  // 저장된 세션이 사라졌으면(만료·삭제) 세션을 버리고 새로 한 번 더 시도.
+  // 표준 출력에는 답변과 Claude가 읽은 파일 내용도 들어 있으므로 오류 출력만 보고, 아무 일도 하지 않고 끝났을 때만 다시 한다 (끝난 작업을 두 번 하지 않게).
+  const didNothing = code !== 0 && !toolSeen && !resultEv?.num_turns && (stream || !stdout.trim());
+  if (sess.id && !retried && didNothing && /no conversation found|session not found/i.test(stderr)) {
+    log.warn(`세션 ${sess.id} 을(를) 찾을 수 없어 새 세션으로 재시도`);
+    delete sessions[cid];
+    if (sess.note) sessions[cid] = noteFields(sess); // 전할 메모는 잃지 않게
+    saveJson(SESSIONS_FILE, sessions);
+    return runClaude(cid, prompt, { ...opts, retried: true });
   }
 
   if (code !== 0 && (stream ? !resultEv : !stdout.trim())) {
