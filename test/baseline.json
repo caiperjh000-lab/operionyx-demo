@@ -374,7 +374,21 @@
         "test/stop-during.test.js › 초기화: 작업하는 도중에 !초기화하고 봇을 꺼도, 저장된 대화가 남지 않는다",
         "test/feature-promises.test.js › 승인 요청: 설명에 든 비밀값도 가리지 않고 넘겨, 비밀값이 든 요청으로 보고 거부하게 한다",
         "test/feature-promises.test.js › 검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다",
-        "test/lock-queue.test.js › 잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다"
+        "test/lock-queue.test.js › 잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다",
+        "test/memory-and-roles.test.js › 기억: 깨진 대화 기록은 덮어쓰지 않고 따로 남겨 둔다",
+        "test/memory-and-roles.test.js › 기억: 요약이 비었거나 알아볼 수 없으면 대화를 버리지 않는다",
+        "test/memory-and-roles.test.js › 기억: 이어 가던 대화가 사라졌으면 빈 대화를 요약하지 않고, 사라졌다고 알린다",
+        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패하고 그 대화까지 사라져도, 요약을 잃지 않는다",
+        "test/memory-and-roles.test.js › 토큰: 시작도 못 하고 실패한 실행이 대화 길이를 0으로 바꾸지 않는다",
+        "test/memory-and-roles.test.js › 토큰: COMPACT_AFTER_TOKENS=0이면 길이 때문에 자동 요약하지 않는다",
+        "test/memory-and-roles.test.js › 토큰: 실패한 실행도 하루 실행 횟수에 센다",
+        "test/memory-and-roles.test.js › 검토: 오너가 커밋까지 해도 리뷰어에게 변경 내용을 넘긴다",
+        "test/memory-and-roles.test.js › 검토: 중재 판정이 길어도 끝에 적힌 고칠 항목까지 오너와 확인 단계에 넘긴다",
+        "test/memory-and-roles.test.js › 검토: 글 중간의 코드 상자에 든 판정은 판정으로 보지 않는다",
+        "test/memory-and-roles.test.js › 검토: 마지막 글은 결과 카드이고, 중재 뒤의 최종 수정도 수정 횟수에 센다",
+        "test/memory-and-roles.test.js › 예약: 대화를 이어 가는 예약의 검토가, 사용자의 결정을 기다리는 메모를 써 버리지 않는다",
+        "test/memory-and-roles.test.js › 예약: 예약 검토가 새 메모를 남겨도, 먼저 기다리던 메모를 덮어쓰지 않는다",
+        "test/memory-and-roles.test.js › 검토: 커밋이 하나도 없는 저장소에서도 오너의 변경을 알아보고 넘긴다"
       ]
     }
   ],
@@ -550,7 +564,21 @@
         "test/stop-during.test.js › 초기화: 작업하는 도중에 !초기화하고 봇을 꺼도, 저장된 대화가 남지 않는다",
         "test/feature-promises.test.js › 승인 요청: 설명에 든 비밀값도 가리지 않고 넘겨, 비밀값이 든 요청으로 보고 거부하게 한다",
         "test/feature-promises.test.js › 검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다",
-        "test/lock-queue.test.js › 잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다"
+        "test/lock-queue.test.js › 잠금: 기다리다 거절된 작업이 답을 올리는 사이에 또 !잠금해도, 그 표시가 다음 작업에 남지 않는다",
+        "test/memory-and-roles.test.js › 기억: 깨진 대화 기록은 덮어쓰지 않고 따로 남겨 둔다",
+        "test/memory-and-roles.test.js › 기억: 요약이 비었거나 알아볼 수 없으면 대화를 버리지 않는다",
+        "test/memory-and-roles.test.js › 기억: 이어 가던 대화가 사라졌으면 빈 대화를 요약하지 않고, 사라졌다고 알린다",
+        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패하고 그 대화까지 사라져도, 요약을 잃지 않는다",
+        "test/memory-and-roles.test.js › 토큰: 시작도 못 하고 실패한 실행이 대화 길이를 0으로 바꾸지 않는다",
+        "test/memory-and-roles.test.js › 토큰: COMPACT_AFTER_TOKENS=0이면 길이 때문에 자동 요약하지 않는다",
+        "test/memory-and-roles.test.js › 토큰: 실패한 실행도 하루 실행 횟수에 센다",
+        "test/memory-and-roles.test.js › 검토: 오너가 커밋까지 해도 리뷰어에게 변경 내용을 넘긴다",
+        "test/memory-and-roles.test.js › 검토: 중재 판정이 길어도 끝에 적힌 고칠 항목까지 오너와 확인 단계에 넘긴다",
+        "test/memory-and-roles.test.js › 검토: 글 중간의 코드 상자에 든 판정은 판정으로 보지 않는다",
+        "test/memory-and-roles.test.js › 검토: 마지막 글은 결과 카드이고, 중재 뒤의 최종 수정도 수정 횟수에 센다",
+        "test/memory-and-roles.test.js › 예약: 대화를 이어 가는 예약의 검토가, 사용자의 결정을 기다리는 메모를 써 버리지 않는다",
+        "test/memory-and-roles.test.js › 예약: 예약 검토가 새 메모를 남겨도, 먼저 기다리던 메모를 덮어쓰지 않는다",
+        "test/memory-and-roles.test.js › 검토: 커밋이 하나도 없는 저장소에서도 오너의 변경을 알아보고 넘긴다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
@@ -597,7 +625,21 @@
         "test/feature-promises.test.js › 비밀값 가리기: 길어서 자른 자리에 걸친 키도 앞부분이 보이지 않는다",
         "test/feature-promises.test.js › 첨부: 보관 시간이 지난 이미지는 새 첨부가 없어도 정리하면 지워진다",
         "test/feature-promises.test.js › 승인 요청: 설명에 든 비밀값도 가리지 않고 넘겨, 비밀값이 든 요청으로 보고 거부하게 한다",
-        "test/feature-promises.test.js › 검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다"
+        "test/feature-promises.test.js › 검토: 읽기 금지 규칙을 git이 알아듣는 꼴로 바꾸고, 가려낼 수 없는 규칙이면 변경 내용을 넘기지 않는다",
+        "test/memory-and-roles.test.js › 기억: 깨진 대화 기록은 덮어쓰지 않고 따로 남겨 둔다",
+        "test/memory-and-roles.test.js › 기억: 요약이 비었거나 알아볼 수 없으면 대화를 버리지 않는다",
+        "test/memory-and-roles.test.js › 기억: 이어 가던 대화가 사라졌으면 빈 대화를 요약하지 않고, 사라졌다고 알린다",
+        "test/memory-and-roles.test.js › 기억: 요약한 뒤 첫 실행이 실패하고 그 대화까지 사라져도, 요약을 잃지 않는다",
+        "test/memory-and-roles.test.js › 토큰: 시작도 못 하고 실패한 실행이 대화 길이를 0으로 바꾸지 않는다",
+        "test/memory-and-roles.test.js › 토큰: COMPACT_AFTER_TOKENS=0이면 길이 때문에 자동 요약하지 않는다",
+        "test/memory-and-roles.test.js › 토큰: 실패한 실행도 하루 실행 횟수에 센다",
+        "test/memory-and-roles.test.js › 검토: 오너가 커밋까지 해도 리뷰어에게 변경 내용을 넘긴다",
+        "test/memory-and-roles.test.js › 검토: 중재 판정이 길어도 끝에 적힌 고칠 항목까지 오너와 확인 단계에 넘긴다",
+        "test/memory-and-roles.test.js › 검토: 글 중간의 코드 상자에 든 판정은 판정으로 보지 않는다",
+        "test/memory-and-roles.test.js › 검토: 마지막 글은 결과 카드이고, 중재 뒤의 최종 수정도 수정 횟수에 센다",
+        "test/memory-and-roles.test.js › 예약: 대화를 이어 가는 예약의 검토가, 사용자의 결정을 기다리는 메모를 써 버리지 않는다",
+        "test/memory-and-roles.test.js › 예약: 예약 검토가 새 메모를 남겨도, 먼저 기다리던 메모를 덮어쓰지 않는다",
+        "test/memory-and-roles.test.js › 검토: 커밋이 하나도 없는 저장소에서도 오너의 변경을 알아보고 넘긴다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",

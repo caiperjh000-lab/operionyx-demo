@@ -13,6 +13,7 @@ audit.log.1
 usage.json
 audit.log
 *.tmp
+*.broken-*
 logs/
 bot.pid
 gitconfig
