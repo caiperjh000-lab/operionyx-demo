@@ -525,7 +525,16 @@
         "test/check-fixtures.test.js › 더해진 줄 알림: 사이에 끼어든 줄은 파일 이름과 줄 번호를 알리고, 판정은 통과다",
         "test/check-fixtures.test.js › 더해진 줄 알림: 파일 끝에 덧붙은 줄은 끼어든 줄과 구분하고, 둘 다 있으면 따로 센다",
         "test/check-fixtures.test.js › 더해진 줄 알림: 더해진 줄이 없으면 알리지 않는다",
-        "test/check-fixtures.test.js › 더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 알림 때문에 판정이 바뀌지 않는다"
+        "test/check-fixtures.test.js › 더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 알림 때문에 판정이 바뀌지 않는다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 지난 변경 때 적은 신고가 그대로 남아 있으면, 새 변경의 신고로 치지 않는다",
+        "test/argv-golden.test.js › 갈래 고정: 오너가 반박하면 리뷰어가 답하고, 그래도 갈리면 중재하고, 덜 고쳤으면 다시 고치게 한다",
+        "test/argv-golden.test.js › 갈래 고정: 파일을 바꾸지 않은 요청은 답변을 검토하고, 고칠 때 답변 전체를 다시 쓰게 한다",
+        "test/argv-golden.test.js › 이어지는 요청 고정: 중재로 끝난 검토의 판정을 다음 요청 앞에 붙인다 (ACCEPT · ESCALATE)",
+        "test/argv-golden.test.js › 이어지는 요청 고정: !요약 뒤의 첫 요청 앞에 이전 대화 요약을 붙인다",
+        "test/argv-golden.test.js › 갈래 고정: 새 대화로 도는 예약 검토는 고칠 때마다 원래 요청을 함께 넘긴다",
+        "test/argv-golden.test.js › 인자 고정: 셸 명령 허용 (여섯 역할, --allowedTools)",
+        "test/behavior-golden.test.js › 표준 입력 고정: 진행 표시 방식에서는 첫 줄 뒤에 아무것도 더 보내지 않고, 결과가 나오면 닫는다",
+        "test/behavior-golden.test.js › 환경변수 이름 고정: 여섯 역할의 모든 호출에서 비밀값 네 개가 빠지고, 봇이 더하는 이름은 읽기 전용 역할의 '기억 끄기'뿐이다"
       ]
     }
   ],
@@ -762,7 +771,15 @@
         "test/behavior-golden.test.js › 환경변수 이름 고정: Claude에게 넘어가는 이름과 빠지는 이름",
         "test/behavior-golden.test.js › 표준 입력 고정: 요청 글이 표준 입력으로만 가고, 한 글자도 바뀌지 않고 도착한다",
         "test/behavior-golden.test.js › 실패 문구 고정: 시간 초과 · 하루 한도",
-        "test/behavior-golden.test.js › 실패 문구 고정: 중단 · 최대 턴 · 결과 없음 · 실행 실패 · 오류로 끝난 결과"
+        "test/behavior-golden.test.js › 실패 문구 고정: 중단 · 최대 턴 · 결과 없음 · 실행 실패 · 오류로 끝난 결과",
+        "test/argv-golden.test.js › 갈래 고정: 오너가 반박하면 리뷰어가 답하고, 그래도 갈리면 중재하고, 덜 고쳤으면 다시 고치게 한다",
+        "test/argv-golden.test.js › 갈래 고정: 파일을 바꾸지 않은 요청은 답변을 검토하고, 고칠 때 답변 전체를 다시 쓰게 한다",
+        "test/argv-golden.test.js › 이어지는 요청 고정: 중재로 끝난 검토의 판정을 다음 요청 앞에 붙인다 (ACCEPT · ESCALATE)",
+        "test/argv-golden.test.js › 이어지는 요청 고정: !요약 뒤의 첫 요청 앞에 이전 대화 요약을 붙인다",
+        "test/argv-golden.test.js › 갈래 고정: 새 대화로 도는 예약 검토는 고칠 때마다 원래 요청을 함께 넘긴다",
+        "test/argv-golden.test.js › 인자 고정: 셸 명령 허용 (여섯 역할, --allowedTools)",
+        "test/behavior-golden.test.js › 표준 입력 고정: 진행 표시 방식에서는 첫 줄 뒤에 아무것도 더 보내지 않고, 결과가 나오면 닫는다",
+        "test/behavior-golden.test.js › 환경변수 이름 고정: 여섯 역할의 모든 호출에서 비밀값 네 개가 빠지고, 봇이 더하는 이름은 읽기 전용 역할의 '기억 끄기'뿐이다"
       ],
       "git이 없음": [
         "test/crossplatform.test.js › git 줄바꿈 설정만 옮겨 받는다: 윈도우식(CRLF) 폴더에서 한 줄을 고치면 한 줄만 바뀐 것으로 보인다",
@@ -864,7 +881,10 @@
         "test/check-fixtures.test.js › 더해진 줄 알림: 사이에 끼어든 줄은 파일 이름과 줄 번호를 알리고, 판정은 통과다",
         "test/check-fixtures.test.js › 더해진 줄 알림: 파일 끝에 덧붙은 줄은 끼어든 줄과 구분하고, 둘 다 있으면 따로 센다",
         "test/check-fixtures.test.js › 더해진 줄 알림: 더해진 줄이 없으면 알리지 않는다",
-        "test/check-fixtures.test.js › 더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 알림 때문에 판정이 바뀌지 않는다"
+        "test/check-fixtures.test.js › 더해진 줄 알림: 다른 문제가 있어 실패할 때도 알리고, 알림 때문에 판정이 바뀌지 않는다",
+        "test/check-fixtures.test.js › 도구 파일 감시: 지난 변경 때 적은 신고가 그대로 남아 있으면, 새 변경의 신고로 치지 않는다",
+        "test/argv-golden.test.js › 갈래 고정: 오너가 반박하면 리뷰어가 답하고, 그래도 갈리면 중재하고, 덜 고쳤으면 다시 고치게 한다",
+        "test/argv-golden.test.js › 갈래 고정: 파일을 바꾸지 않은 요청은 답변을 검토하고, 고칠 때 답변 전체를 다시 쓰게 한다"
       ],
       "깃 저장소가 아님": [
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",

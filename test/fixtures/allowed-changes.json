@@ -11,7 +11,7 @@
   "tools": [
     {
       "file": "tools/fake-claude-script.cjs",
-      "reason": "0-2: 받은 인자 전체 · 환경변수 이름 · 표준 입력의 지문을 기록하고, 고장을 흉내 내는 단계(result · exit · hang)를 더함"
+      "reason": "0-2: 받은 인자 전체 · 환경변수 이름 · 표준 입력의 지문을 기록하고, 고장을 흉내 내는 단계(result · exit · hang)와 표준 입력이 닫히는 때를 보는 단계(watchStdin)를 더함"
     }
   ]
 }

@@ -135,20 +135,23 @@ export function removedLines(baseText, nowText) {
 /**
  * 그 지점의 글(baseText)에 비해 지금 글(nowText)에 더해진 줄의 번호(지금 글에서, 1부터)를 돌려준다.
  * 돌려주는 것: { inserted: 있던 줄 사이나 앞에 끼어든 줄, appended: 있던 줄이 모두 나온 뒤에 덧붙은 줄 }
- * 있던 줄을 고친 곳에 새로 생긴 줄은 끼어든 줄로 센다.
+ * 있던 줄을 고친 곳에 새로 생긴 줄은 끼어든 줄로 센다. 있던 마지막 줄이 남아 있지 않으면, 끝에 있는 줄도 끼어든 줄로 센다.
  */
 export function addedLines(baseText, nowText) {
-  const gone = new Set(removedLines(baseText, nowText).map((g) => g.line));
-  const kept = linesOf(baseText).filter((_, i) => !gone.has(i + 1)); // 지금 글에 같은 순서로 남아 있는 줄
+  const base = linesOf(baseText);
   const now = linesOf(nowText);
-  // 남은 줄을 앞에서부터 차례로 찾아, 마지막 것이 나오는 자리(end)를 구한다. 그 뒤는 모두 덧붙은 줄이다.
-  let end = 0;
-  for (const line of kept) end = now.indexOf(line, end) + 1;
-  const text = (lines) => lines.map((l) => `${l}\n`).join("");
-  return {
-    inserted: removedLines(text(now.slice(0, end)), text(kept)).map((g) => g.line),
-    appended: now.slice(end).map((_, i) => end + i + 1),
-  };
+  const gone = new Set(removedLines(baseText, nowText).map((g) => g.line));
+  // 남아 있는 줄을 지금 글의 앞에서부터 차례로 짝짓는다. 짝이 없는 줄이 더해진 줄이다.
+  const paired = new Set();
+  let end = 0; // 마지막으로 짝지은 줄의 번호
+  base.forEach((line, i) => {
+    if (gone.has(i + 1)) return;
+    end = now.indexOf(line, end) + 1;
+    paired.add(end);
+  });
+  if (gone.has(base.length)) end = now.length;
+  const added = now.map((_, i) => i + 1).filter((n) => !paired.has(n));
+  return { inserted: added.filter((n) => n <= end), appended: added.filter((n) => n > end) };
 }
 
 /** [3, 8, 9, 10] → '3, 8~10번째 줄' */
@@ -365,9 +368,13 @@ function main(argv) {
   const reports = readToolReports(now(ALLOWED));
   problems.push(...reports.problems);
   const toolShown = [];
+  // 지난 변경 때 적은 신고가 비교 지점에 그대로 있으면, 이번 변경의 신고로 치지 않는다 (한 번 적은 신고가 뒤의 변경까지 통과시키지 않게)
+  const past = reports.tools.length ? readToolReports(show(ALLOWED)).tools : [];
+  const isPast = (report) => past.some((t) => t.file === report.file && t.reason === report.reason);
   for (const rel of WATCHED_TOOLS) {
     const report = reports.tools.find((t) => t.file === rel);
-    if (touched(rel) && report) toolShown.push(`${rel} — 이유: ${report.reason}`);
+    if (touched(rel) && report && isPast(report)) problems.push(`${rel}: 도구 파일이 또 달라졌는데 지난 변경의 신고가 그대로 있음 (이번 변경의 이유로 고쳐 적으세요)`);
+    else if (touched(rel) && report) toolShown.push(`${rel} — 이유: ${report.reason}`);
     else if (touched(rel)) problems.push(`${rel}: 고정 시험이 기대는 도구 파일이 달라졌는데 신고가 없음 (허용 목록의 tools에 파일 이름과 이유를 적으세요)`);
     else if (report) problems.push(`허용 목록: 실제로는 달라지지 않은 도구 파일 → ${rel}`);
   }

@@ -76,7 +76,18 @@ export const ARGV_COLUMNS = [
   { name: "모델 지정", env: { MODEL: "opus" }, style: {}, cases: JOBS },
   { name: "추가 옵션", env: { CLAUDE_EXTRA_ARGS: `--golden-extra-flag --golden-extra-option "two words" 'single quoted'` }, style: {}, cases: JOBS },
   { name: SANDBOX, env: { SANDBOX: "true" }, style: {}, cases: JOBS },
+  // late: 나중에 더한 열. 기준 파일에서도 있던 경우들 뒤에 적는다
+  { name: "셸 명령 허용", env: { ALLOWED_TOOLS: "Read,Edit,Write,Glob,Grep,Bash(npm test),Bash(git status *)" }, style: {}, cases: JOBS, late: true },
 ];
+
+// 검토 흐름의 다른 갈래와, 앞선 일의 내용이 다음 요청에 이어지는 경우
+const REBUTTAL = "검토 갈래/반박과 다시 고치기";
+const ANSWER_ONLY = "검토 갈래/결과물이 답변뿐";
+const AFTER_RULING = { "이어지는 요청/중재 ACCEPT 뒤": "ACCEPT", "이어지는 요청/중재 ESCALATE 뒤": "ESCALATE" };
+const AFTER_COMPACT = "이어지는 요청/!요약 뒤";
+const SCHEDULED_REVIEW = "예약 검토/새 대화";
+const GIT_FLOWS = [REBUTTAL, ANSWER_ONLY]; // 파일이 바뀌었는지는 git 작업 폴더에서만 알 수 있다
+export const FLOW_CASES = [...GIT_FLOWS, ...Object.keys(AFTER_RULING), AFTER_COMPACT, SCHEDULED_REVIEW];
 
 /** 인자 기준 파일에 있어야 하는 경우의 이름 (글 표는 빼고). 샌드박스 열은 윈도우에서 봇이 켜지지 않으므로 경우가 다르다. */
 export function argvCaseNames(platform = process.platform) {
@@ -85,10 +96,12 @@ export function argvCaseNames(platform = process.platform) {
     if (col.name === SANDBOX && platform === "win32") names.push(SANDBOX_REFUSED);
     else for (const job of col.cases) names.push(`${col.name}/${job}`);
   }
-  return [...names, GIT_CASE, ...COMMAND_CASES];
+  return [...names, GIT_CASE, ...COMMAND_CASES, ...FLOW_CASES];
 }
 
 const ENV_CASE = "환경변수 이름/오너 실행";
+export const ROLE_ENV_CASES = ["환경변수 이름/검토 흐름의 모든 역할", "환경변수 이름/예약과 요약"];
+export const STDIN_CLOSE_CASES = ["표준 입력 닫힘/진행 표시 방식", "표준 입력 닫힘/채팅 승인 방식"];
 const STDIN_CASES = ["표준 입력/결과만 받는 방식", "표준 입력/진행 표시 방식"];
 const SCREEN_CASES = [
   "화면/!도움말", "화면/!상태", "화면/!보안", "화면/!예약 목록 (없음)", "화면/!예약 (추가)", "화면/!예약 목록 (둘)",
@@ -101,7 +114,7 @@ const FAILURE_CASES = ["실패 문구/중단", "실패 문구/최대 턴", "실�
 
 /** 동작 기준 파일에 있어야 하는 경우의 이름 */
 export function behaviorCaseNames(platform = process.platform) {
-  return [ENV_CASE, ...STDIN_CASES, ...SCREEN_CASES, envFileCase(platform), ...TIMEOUT_CASES, ...FAILURE_CASES];
+  return [ENV_CASE, ...STDIN_CASES, ...SCREEN_CASES, envFileCase(platform), ...TIMEOUT_CASES, ...FAILURE_CASES, ...ROLE_ENV_CASES, ...STDIN_CLOSE_CASES];
 }
 
 // ── 기준 파일 읽기 · 비교 ─────────────────────────────
@@ -359,7 +372,7 @@ export async function recordArgvColumn(name, { fake = "", texts = new Map() } = 
  * git 저장소인 작업 폴더에서 검토 흐름을 돌린다 (이 경우에만 PATH에 git이 있다).
  * 오너가 새 파일을 쓰므로, 리뷰어·중재자에게 가는 지시문에 변경 내역(git status)이 실린다.
  */
-export async function recordGitReview({ fake = "", gitExe = "", texts = new Map() } = {}) {
+export async function recordGitReview({ fake = "", gitExe = "", texts = new Map(), job = GIT_REVIEW_JOB, name = GIT_CASE } = {}) {
   needFake(fake);
   if (!gitExe) throw new Error("git의 전체 경로가 필요하다 (findGit)");
   return withRoot(async (dirs) => {
@@ -378,11 +391,20 @@ export async function recordGitReview({ fake = "", gitExe = "", texts = new Map(
       });
       if (r.status !== 0) throw new Error(`git ${args[0]} 실패 (끝난 값 ${r.status})\n${r.stdout}${r.stderr}`);
     }
-    const r = await runChild(dirs, envFor(dirs, { fake, gitExe }), {
-      program: "argv-column",
-      options: { column: GIT_COLUMN, jobs: ["review"], style: {}, resume: false, git: true },
-    });
-    return expectNames(tidyCalls(needResult(r, GIT_COLUMN), dirs, texts), [GIT_CASE], GIT_COLUMN);
+    const r = await runChild(dirs, envFor(dirs, { fake, gitExe }), job);
+    return expectNames(tidyCalls(needResult(r, name), dirs, texts), [name], name);
+  });
+}
+const GIT_REVIEW_JOB = { program: "argv-column", options: { column: GIT_COLUMN, jobs: ["review"], style: {}, resume: false, git: true } };
+
+/** 검토 흐름의 갈래나 이어지는 요청 하나(FLOW_CASES)를 돌려, 받은 인자와 표준 입력의 지문을 돌려준다 */
+export async function recordFlow(name, { fake = "", gitExe = "", texts = new Map() } = {}) {
+  const job = { program: "flow", options: { name } };
+  if (GIT_FLOWS.includes(name)) return recordGitReview({ fake, gitExe, texts, job, name });
+  needFake(fake);
+  return withRoot(async (dirs) => {
+    const r = await runChild(dirs, envFor(dirs, { fake }), job);
+    return expectNames(tidyCalls(needResult(r, name), dirs, texts), [name], name);
   });
 }
 
@@ -438,6 +460,44 @@ export async function recordEnvNames({ fake = "" } = {}) {
   });
 }
 
+/**
+ * 여섯 역할의 모든 호출에서 어떤 환경변수 이름이 빠지고, 준 적 없는 이름이 넘어가는지. 값은 적지 않는다.
+ * 돌려주는 것: { 경우: { given: 준 이름, calls: [{ role, dropped: 빠진 이름, extra: 준 적 없는데 넘어간 이름 }] } }
+ */
+export async function recordRoleEnvNames({ fake = "" } = {}) {
+  needFake(fake);
+  return withRoot(async (dirs) => {
+    const env = envFor(dirs, {
+      fake,
+      settings: {
+        TOTP_SECRET: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", // 시험용으로 적어 둔 값 (실제 잠금에 쓰는 값이 아니다)
+        ANTHROPIC_API_KEY: "test-api-key",
+        ANTHROPIC_AUTH_TOKEN: "test-auth-token",
+        CLAUDE_CODE_OAUTH_TOKEN: "test-oauth-token",
+        OPX_GOLDEN_UNKNOWN_NAME: "1",
+      },
+    });
+    const got = needResult(await runChild(dirs, env, { program: "role-env-names" }), "환경변수 이름");
+    const fold = WIN ? (n) => n.toUpperCase() : (n) => n;
+    const given = Object.keys(env).sort();
+    const known = new Set([...given, ...(OS_ADDED[process.platform] || [])].map(fold));
+    const look = ({ role, env: seen }) => {
+      const arrived = new Set(seen.map(fold));
+      return { role, dropped: given.filter((n) => !arrived.has(fold(n))), extra: seen.filter((n) => !known.has(fold(n))).sort() };
+    };
+    return expectNames(Object.fromEntries(Object.entries(got).map(([name, calls]) => [name, { given, calls: calls.map(look) }])), ROLE_ENV_CASES, "환경변수 이름");
+  });
+}
+
+/** 진행 표시 방식에서 첫 줄 뒤에 더 받은 것이 있는지, 결과를 내보낸 뒤 표준 입력이 정해진 시간 안에 닫히는지 */
+export async function recordStdinClose({ fake = "" } = {}) {
+  needFake(fake);
+  return withRoot(async (dirs) => {
+    const r = await runChild(dirs, envFor(dirs, { fake, settings: { APPROVALS: "on" } }), { program: "stdin-close" });
+    return expectNames(needResult(r, "표준 입력 닫힘"), STDIN_CLOSE_CASES, "표준 입력 닫힘");
+  });
+}
+
 /** 깨지기 쉬운 글자가 든 요청 글을 두 방식(결과만 받기 · 진행 표시)으로 보내, 표준 입력의 지문과 표식이 있던 곳을 돌려준다 */
 export async function recordStdin({ fake = "" } = {}) {
   needFake(fake);
@@ -490,7 +550,9 @@ const TASKS = {
   schedule: "테스트를 돌리고 실패한 것만 알려 줘",
   keep: "결정 사항과 고친 파일만 남겨",
   review: "설명 문서의 오타를 고쳐 줘",
+  next: "그럼 그렇게 마무리해 줘",
 };
+const STDIN_CLOSE_MS = 5000; // 결과가 나온 뒤 표준 입력이 닫히기를 기다리는 시간 (봇이 스스로 정리하는 10초보다 짧게)
 
 // 검토 흐름을 최종 수정 확인까지 끌고 가는 대본: 지적 → 고침 → 진전 없음 → 중재(FIX) → 최종 수정 → 확인(DONE)
 // git 작업 폴더에서는 오너가 차례마다 새 파일을 다른 크기로 써서 '파일을 고쳤다'로 읽히게 한다.
@@ -595,6 +657,78 @@ const PROGRAMS = {
       out[`${column}/${job}`] = { calls: got.map((r) => ({ role: roleOf(r.role), argv: r.argv, stdin: r.stdin })) };
     }
     return out;
+  },
+
+  // 검토 흐름의 갈래와 이어지는 요청. '이어지는 요청'은 앞선 일을 마친 뒤의 요청 하나만 적는다.
+  async flow({ useFake, calls, say, schedule }, { name }) {
+    const cid = "700";
+    const note = (n) => ({ write: { "notes.txt": "고친 내용\n".repeat(n) } });
+    const asks = "빠진 것이 하나 있습니다.\nVERDICT: CHANGES_REQUESTED";
+    let dir;
+    if (name === REBUTTAL) {
+      dir = useFake({
+        owner: [
+          { text: "처음 작업을 마쳤습니다.", ...note(1) },
+          { text: "그 지적은 맞지 않습니다. 이미 들어 있습니다." }, // 파일을 바꾸지 않음 → 반박
+          { text: "답변을 읽었지만 여전히 동의하지 않습니다." }, // 또 바꾸지 않음 → 중재
+          { text: "판정대로 고쳤습니다.", ...note(2) },
+          { text: "빠진 항목을 마저 고쳤습니다.", ...note(3) },
+        ],
+        review: [{ text: asks }, { text: "유지합니다. 파일에 없습니다.\nVERDICT: CHANGES_REQUESTED" }],
+        arbiter: [{ text: "1. 빠진 것을 채운다.\n2. 제목을 고친다.\nRULING: FIX" }],
+        verify: [{ text: "2번이 반영되지 않았습니다.\nCHECK: NOT_DONE" }, { text: "모두 반영됐습니다.\nCHECK: DONE" }],
+      });
+      await say(`!검토 ${TASKS.review}`, cid);
+    } else if (name === ANSWER_ONLY) {
+      dir = useFake({
+        owner: [{ text: "파일은 두 개입니다." }, { text: "다시 세어 보니 파일은 하나입니다." }],
+        review: [{ text: asks }, { text: "이제 맞습니다.\nPROGRESS: YES\nVERDICT: APPROVED" }],
+      });
+      await say(`!검토 ${TASKS.setup}`, cid);
+    } else if (Object.hasOwn(AFTER_RULING, name)) {
+      useFake({ ...reviewScript(false), arbiter: [{ text: `쟁점을 살펴봤습니다.\nRULING: ${AFTER_RULING[name]}` }] });
+      await say(`!검토 ${TASKS.review}`, cid);
+      dir = useFake({ owner: [{ text: "마무리했습니다." }] });
+      await say(TASKS.next, cid);
+    } else if (name === AFTER_COMPACT) {
+      useFake({ owner: [{ text: "준비 작업을 마쳤습니다." }, { text: "지금까지의 결정: 제목은 그대로 둔다." }] });
+      await say(TASKS.setup, cid);
+      await say(`!요약 ${TASKS.keep}`, cid);
+      dir = useFake({ owner: [{ text: "마무리했습니다." }] });
+      await say(TASKS.next, cid);
+    } else if (name === SCHEDULED_REVIEW) {
+      dir = useFake(reviewScript(false));
+      await schedule(`!검토 ${TASKS.review}`, cid);
+    } else throw new Error(`모르는 갈래: ${name}`);
+    return { [name]: { calls: calls(dir).map((r) => ({ role: FAKE_ROLE[r.role] ?? `모르는 역할(${r.role})`, argv: r.argv, stdin: r.stdin })) } };
+  },
+
+  async "role-env-names"({ useFake, calls, say, schedule }, _options, security) {
+    await say(`!잠금해제 ${security.totpAt(process.env.TOTP_SECRET, security.totpCounter())}`, "300"); // 봇이 잠겨 있으므로 먼저 푼다
+    const one = async (script, run, role) => {
+      const dir = useFake(script);
+      await run();
+      return calls(dir).map((r) => ({ role: role ?? FAKE_ROLE[r.role] ?? `모르는 역할(${r.role})`, env: r.env }));
+    };
+    const done = { owner: [{ text: "작업을 마쳤습니다." }] };
+    return {
+      [ROLE_ENV_CASES[0]]: await one(reviewScript(false), () => say(`!검토 ${TASKS.review}`, "300")),
+      [ROLE_ENV_CASES[1]]: [
+        ...(await one(done, () => schedule(TASKS.schedule, "300"), "예약")),
+        ...(await one(done, () => say("!요약", "300"), "요약")),
+      ],
+    };
+  },
+
+  async "stdin-close"({ useFake, say }) {
+    const one = async (channel, style) => {
+      const dir = useFake({ owner: [{ text: "받았습니다.", watchStdin: STDIN_CLOSE_MS }] });
+      const seen = path.join(dir, "stdin-watch.json");
+      await say(TASKS.work, channel, style);
+      await waitFor(() => fs.existsSync(seen), STDIN_CLOSE_MS + 5000, "가짜 Claude가 표준 입력을 지켜본 기록을 남기지 않았다");
+      return JSON.parse(fs.readFileSync(seen, "utf8"));
+    };
+    return { [STDIN_CLOSE_CASES[0]]: await one("801", { status: true }), [STDIN_CLOSE_CASES[1]]: await one("802", { status: true, ask: true }) };
   },
 
   async commands({ bot }) {
@@ -821,13 +955,13 @@ const ABOUT = {
 
 // 기준 파일에 적는 순서 (운영체제마다 다른 경우는 나란히 둔다)
 function orderOf(kind) {
-  if (kind === "behavior") return [ENV_CASE, ...STDIN_CASES, ...SCREEN_CASES, envFileCase("win32"), envFileCase("linux"), ...TIMEOUT_CASES, ...FAILURE_CASES];
+  if (kind === "behavior") return [ENV_CASE, ...STDIN_CASES, ...SCREEN_CASES, envFileCase("win32"), envFileCase("linux"), ...TIMEOUT_CASES, ...FAILURE_CASES, ...ROLE_ENV_CASES, ...STDIN_CLOSE_CASES];
   const names = [];
-  for (const col of ARGV_COLUMNS) {
+  for (const col of ARGV_COLUMNS.filter((c) => !c.late)) {
     for (const job of col.cases) names.push(`${col.name}/${job}`);
     if (col.name === SANDBOX) names.push(SANDBOX_REFUSED);
   }
-  return [...names, GIT_CASE, ...COMMAND_CASES];
+  return [...names, GIT_CASE, ...COMMAND_CASES, ...FLOW_CASES, ...ARGV_COLUMNS.filter((c) => c.late).flatMap((c) => c.cases.map((job) => `${c.name}/${job}`))];
 }
 
 // 정해진 순서로 경우를 모은다. 이번에 찍지 못한 경우(다른 운영체제에서만 도는 것)는 있던 값을 그대로 둔다.
@@ -897,10 +1031,11 @@ async function recordMain(kind, write) {
     const gitExe = findGit();
     if (gitExe) Object.assign(now, await recordGitReview({ fake, gitExe, texts }));
     Object.assign(now, await recordCommands());
+    for (const flow of FLOW_CASES) if (gitExe || !GIT_FLOWS.includes(flow)) Object.assign(now, await recordFlow(flow, { fake, gitExe, texts }));
     cases = inOrder(orderOf(kind), now, old);
     Object.assign(cases, nameLongTexts(cases, texts));
   } else {
-    for (const record of [recordEnvNames, recordStdin, recordTimeoutAndLimit, recordFailures]) Object.assign(now, await record({ fake }));
+    for (const record of [recordEnvNames, recordStdin, recordTimeoutAndLimit, recordFailures, recordRoleEnvNames, recordStdinClose]) Object.assign(now, await record({ fake }));
     Object.assign(now, await recordScreens(), await recordEnvFileCard());
     cases = inOrder(orderOf(kind), now, old);
   }

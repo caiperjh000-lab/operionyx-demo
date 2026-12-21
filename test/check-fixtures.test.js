@@ -432,6 +432,25 @@ test("도구 파일 감시: 신고만 있고 실제로는 달라지지 않았으
   assert.ok(r.out.includes(FAKE_TOOL), r.out);
 });
 
+test("도구 파일 감시: 지난 변경 때 적은 신고가 그대로 남아 있으면, 새 변경의 신고로 치지 않는다", needsGit, () => {
+  const dir = toolRepo();
+  // 신고와 함께 고친 것이 이미 합쳐진 지점을 만든다
+  put(dir, FAKE_TOOL, "// 가짜\nanswer(2);\n");
+  put(dir, ALLOWED, reported(FAKE_TOOL, "지난 변경의 이유"));
+  git(dir, "commit", "-q", "-a", "-m", "merged");
+  try {
+    put(dir, FAKE_TOOL, "// 가짜\nanswer(3);\n");
+    const stale = tool(dir);
+    assert.equal(stale.code, 1, stale.out);
+    assert.ok(stale.out.includes(FAKE_TOOL) && /지난 변경/.test(stale.out), stale.out);
+    put(dir, ALLOWED, reported(FAKE_TOOL, "이번 변경의 이유"));
+    const fresh = tool(dir);
+    assert.equal(fresh.code, 0, fresh.out);
+  } finally {
+    git(dir, "reset", "-q", "HEAD~1");
+  }
+});
+
 test("도구 파일 감시: 이유가 없거나, 감시하지 않는 파일을 적었거나, 두 번 적었으면 실패한다", needsGit, () => {
   const dir = toolRepo();
   put(dir, FAKE_TOOL, "// 가짜\nanswer(2);\n");
@@ -502,13 +521,24 @@ test("더해진 줄 알림: 파일 끝에 덧붙은 줄은 끼어든 줄과 구�
   // 있던 줄을 고친 파일에서도, 고친 자리에 새로 생긴 줄을 센다
   assert.deepEqual(addedLines("a\nb\nc\n", "a\nB\nc\n\n"), { inserted: [2], appended: [4] });
   assert.deepEqual(addedLines("a\r\nb\r\n", "a\nb"), { inserted: [], appended: [] });
+  // 있던 마지막 줄을 고쳤거나 파일을 통째로 바꾼 것은 '덧붙은 줄'이 아니다
+  assert.deepEqual(addedLines("a\nb\n", "a\nB\nc\n"), { inserted: [2, 3], appended: [] });
+  assert.deepEqual(addedLines("a\nb\n", "x\ny\n"), { inserted: [1, 2], appended: [] });
+  // 비교할 것이 아주 많아도 있던 줄을 더해진 줄로 세지 않는다
+  const many = Array.from({ length: 4001 }, (_, i) => String(i + 1));
+  const moved = ["4000", ...many.slice(0, 4000), "X", "4001"];
+  assert.deepEqual(addedLines(many.join("\n"), moved.join("\n")), { inserted: [1, 4002], appended: [] });
 });
 
 test("더해진 줄 알림: 더해진 줄이 없으면 알리지 않는다", needsGit, () => {
   const dir = freshRepo();
   put(dir, HELPER, "기준선에 이름이 없는 파일\n둘\n셋\n");
+  // 기존 시험 파일에서 줄을 지우기만 한 것도 '더해진 줄'은 아니다
+  put(dir, OLD_TEST, ORIGINAL[OLD_TEST].replace("  check(1);\n", ""));
+  put(dir, ALLOWED, allow({ lines: [{ file: OLD_TEST, line: "  check(1);", reason: "승인된 한 줄" }] }));
   const r = tool(dir);
   assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /달라진 기존 시험 파일 1개/);
   assert.doesNotMatch(r.out, /끼어든 줄|덧붙은 줄/);
 });
 

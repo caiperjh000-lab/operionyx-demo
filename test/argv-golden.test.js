@@ -95,3 +95,45 @@ test("인자 기준 파일: 긴 글 표는 빠짐없이 쓰이고, 경우가 가
     assert.ok(Array.isArray(lines) && lines.length > 0 && lines.every((l) => typeof l === "string"), `${name}: 줄 목록이어야 한다`);
   }
 });
+
+// ── 검토 흐름의 갈래와 이어지는 요청 (지시문의 내용은 표준 입력의 지문으로 견준다) ──
+import { FLOW_CASES, recordFlow } from "../tools/argv-case.mjs";
+
+// 갈래 하나를 돌려 기준 파일과 비교한다. roles: 정해진 순서로 불려야 하는 역할 (다른 갈래로 빠졌으면 여기서 걸린다)
+async function flow(name, roles) {
+  assert.ok(FLOW_CASES.includes(name), name);
+  const got = await recordFlow(name, { fake: FAKE, gitExe, texts: textsOf(golden) });
+  assert.deepEqual(got[name].calls.map((c) => c.role), roles);
+  sameAsGolden(got, golden);
+}
+
+test("갈래 고정: 오너가 반박하면 리뷰어가 답하고, 그래도 갈리면 중재하고, 덜 고쳤으면 다시 고치게 한다", needsFakeAndGit, async () => {
+  await flow("검토 갈래/반박과 다시 고치기", ["오너", "리뷰어", "오너", "리뷰어", "오너", "중재자", "오너", "최종 수정 확인", "오너", "최종 수정 확인"]);
+});
+
+test("갈래 고정: 파일을 바꾸지 않은 요청은 답변을 검토하고, 고칠 때 답변 전체를 다시 쓰게 한다", needsFakeAndGit, async () => {
+  await flow("검토 갈래/결과물이 답변뿐", ["오너", "리뷰어", "오너", "리뷰어"]);
+});
+
+test("이어지는 요청 고정: 중재로 끝난 검토의 판정을 다음 요청 앞에 붙인다 (ACCEPT · ESCALATE)", needsFake, async () => {
+  await flow("이어지는 요청/중재 ACCEPT 뒤", ["오너"]);
+  await flow("이어지는 요청/중재 ESCALATE 뒤", ["오너"]);
+});
+
+test("이어지는 요청 고정: !요약 뒤의 첫 요청 앞에 이전 대화 요약을 붙인다", needsFake, async () => {
+  await flow("이어지는 요청/!요약 뒤", ["오너"]);
+});
+
+test("갈래 고정: 새 대화로 도는 예약 검토는 고칠 때마다 원래 요청을 함께 넘긴다", needsFake, async () => {
+  await flow("예약 검토/새 대화", ["오너", "리뷰어", "오너", "리뷰어", "중재자", "오너", "최종 수정 확인"]);
+});
+
+test("인자 고정: 셸 명령 허용 (여섯 역할, --allowedTools)", needsFake, async () => {
+  const got = await column("셸 명령 허용");
+  // 허용한 명령은 파일을 고치는 역할에만 넘어가고, 읽기 전용 역할에는 넘어가지 않는다
+  for (const { role, argv } of Object.values(got).flatMap((c) => c.calls)) {
+    const at = argv.indexOf("--allowedTools");
+    const readonly = ["리뷰어", "중재자", "최종 수정 확인"].includes(role);
+    assert.equal(at < 0 ? null : argv[at + 1], readonly ? null : "Bash(npm test),Bash(git status *)", role);
+  }
+});

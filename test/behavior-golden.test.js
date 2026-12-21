@@ -107,3 +107,28 @@ test("동작 기준 파일: 정해진 경우가 빠짐없이 있고, 모르는 �
   for (const name of behaviorCaseNames()) assert.ok(Object.hasOwn(golden.cases, name), `기준 파일에 없는 경우: ${name}`);
   assert.equal(names.filter((n) => n.startsWith("실패 문구/")).length, 7, "실패 문구는 일곱 가지");
 });
+
+// ── 표준 입력을 닫는 때 · 모든 역할의 환경변수 이름 ─────
+import { ROLES, ROLE_ENV_CASES, STDIN_CLOSE_CASES, recordRoleEnvNames, recordStdinClose } from "../tools/argv-case.mjs";
+
+test("표준 입력 고정: 진행 표시 방식에서는 첫 줄 뒤에 아무것도 더 보내지 않고, 결과가 나오면 닫는다", needsFake, async () => {
+  const got = await recordStdinClose({ fake: FAKE });
+  assert.deepEqual(Object.keys(got).sort(), [...STDIN_CLOSE_CASES].sort());
+  for (const [name, one] of Object.entries(got)) {
+    assert.deepEqual(one, { "결과 전에 더 받은 바이트": 0, "결과 전에 닫힘": false, "결과 뒤에 더 받은 바이트": 0, "결과 뒤에 닫힘": true }, name);
+  }
+  sameAsGolden(got, golden);
+});
+
+test("환경변수 이름 고정: 여섯 역할의 모든 호출에서 비밀값 네 개가 빠지고, 봇이 더하는 이름은 읽기 전용 역할의 '기억 끄기'뿐이다", needsFake, async () => {
+  const got = await recordRoleEnvNames({ fake: FAKE });
+  assert.deepEqual(Object.keys(got).sort(), [...ROLE_ENV_CASES].sort());
+  const calls = Object.values(got).flatMap((one) => one.calls);
+  assert.deepEqual([...new Set(calls.map((c) => c.role))].sort(), [...ROLES].sort());
+  for (const c of calls) {
+    assert.deepEqual(c.dropped, ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"], c.role);
+    const readonly = ["리뷰어", "중재자", "최종 수정 확인"].includes(c.role);
+    assert.deepEqual(c.extra, readonly ? ["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] : [], c.role);
+  }
+  sameAsGolden(got, golden);
+});

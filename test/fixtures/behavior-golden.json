@@ -475,6 +475,63 @@
     "실패 문구/최대 턴": { "답": ["절반까지 했습니다.\n최대 턴 수(30)에 도달해서 멈췄어요. 이어서 하려면 '계속해줘'라고 보내세요.\n-# 입력 0 (캐시 0) · 출력 0 · 1턴"] },
     "실패 문구/결과 없음": { "답": ["(결과 없음)\n-# 입력 0 (캐시 0) · 출력 0 · 1턴"] },
     "실패 문구/실행 실패": { "답": ["❌ 실행 실패 (code 3)\n```가짜 오류: 로그인이 필요합니다```"] },
-    "실패 문구/오류로 끝난 결과": { "답": ["⚠️ 사용 한도에 도달했습니다.\n-# 입력 0 (캐시 0) · 출력 0 · 1턴"] }
+    "실패 문구/오류로 끝난 결과": { "답": ["⚠️ 사용 한도에 도달했습니다.\n-# 입력 0 (캐시 0) · 출력 0 · 1턴"] },
+    "환경변수 이름/검토 흐름의 모든 역할": {
+      "given": ["ALLOWED_USER_IDS", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_BIN", "CLAUDE_CODE_OAUTH_TOKEN", "DISCORD_BOT_TOKEN", "FAKE_SCRIPT", "FAKE_STATE", "GIT_CEILING_DIRECTORIES", "HOME", "OPX_GOLDEN_UNKNOWN_NAME", "PATH", "STATE_DIR", "SystemRoot", "TEMP", "TMP", "TMPDIR", "TOTP_SECRET", "USERPROFILE", "WORKING_DIR"],
+      "calls": [
+        {
+          "role": "오너",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": []
+        },
+        {
+          "role": "리뷰어",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": ["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]
+        },
+        {
+          "role": "오너",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": []
+        },
+        {
+          "role": "리뷰어",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": ["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]
+        },
+        {
+          "role": "중재자",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": ["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]
+        },
+        {
+          "role": "오너",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": []
+        },
+        {
+          "role": "최종 수정 확인",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": ["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]
+        }
+      ]
+    },
+    "환경변수 이름/예약과 요약": {
+      "given": ["ALLOWED_USER_IDS", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_BIN", "CLAUDE_CODE_OAUTH_TOKEN", "DISCORD_BOT_TOKEN", "FAKE_SCRIPT", "FAKE_STATE", "GIT_CEILING_DIRECTORIES", "HOME", "OPX_GOLDEN_UNKNOWN_NAME", "PATH", "STATE_DIR", "SystemRoot", "TEMP", "TMP", "TMPDIR", "TOTP_SECRET", "USERPROFILE", "WORKING_DIR"],
+      "calls": [
+        {
+          "role": "예약",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": []
+        },
+        {
+          "role": "요약",
+          "dropped": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DISCORD_BOT_TOKEN", "TOTP_SECRET"],
+          "extra": []
+        }
+      ]
+    },
+    "표준 입력 닫힘/진행 표시 방식": { "결과 전에 더 받은 바이트": 0, "결과 전에 닫힘": false, "결과 뒤에 더 받은 바이트": 0, "결과 뒤에 닫힘": true },
+    "표준 입력 닫힘/채팅 승인 방식": { "결과 전에 더 받은 바이트": 0, "결과 전에 닫힘": false, "결과 뒤에 더 받은 바이트": 0, "결과 뒤에 닫힘": true }
   }
 }
