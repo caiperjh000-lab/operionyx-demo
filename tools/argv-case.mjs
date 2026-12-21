@@ -18,6 +18,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { findOnPath, withoutGitLocation } from "./check-tests-lib.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
@@ -979,7 +980,7 @@ function inOrder(order, now, old) {
 const isLong = (arg) => typeof arg === "string" && arg.length > LONG_TEXT;
 
 // 내용이 바뀐 글이 옛 이름을 이어 쓰게 한다: { 옛 이름 → 새 내용 }. 새 번호를 붙이면 있던 '글/이름' 경우가 사라진 것이 되기 때문이다.
-// 옛 경우의 같은 자리(같은 호출의 같은 옵션 뒤)에 있던 글을 이어받는다. 옛 글이 아직 쓰이면 이어받지 않는다.
+// 옛 경우의 같은 자리(같은 역할의 같은 차례 호출에서, 같은 옵션 뒤)에 있던 글을 이어받는다. 옛 글이 아직 쓰이면 이어받지 않는다.
 // 이번에 찍지 못한 경우(다른 운영체제에서만 도는 것)도 옛 글을 가리키면, 새 글이 하나로 분명할 때만 이어받는다.
 function heirsOf(cases, old, fresh) {
   const inUse = new Set(); // 이번에 찍은 경우가 아직 쓰는 옛 이름
@@ -990,8 +991,10 @@ function heirsOf(cases, old, fresh) {
       for (const ref of textRefs(value)) waiting.add(ref.slice(TEXT_PREFIX.length));
       continue;
     }
-    (value?.calls || []).forEach((call, c) => {
-      const before = old[name]?.calls?.[c]?.argv || [];
+    const calls = value?.calls || [];
+    calls.forEach((call, c) => {
+      const turn = calls.slice(0, c).filter((x) => x.role === call.role).length;
+      const before = (old[name]?.calls || []).filter((x) => x.role === call.role)[turn]?.argv || [];
       call.argv.forEach((arg, i) => {
         if (isRef(arg)) inUse.add(arg.글);
         if (!isLong(arg)) return;
@@ -1000,16 +1003,20 @@ function heirsOf(cases, old, fresh) {
       });
     });
   }
-  const heirs = new Map();
-  const taken = new Set();
-  for (const [name, contents] of next) {
-    if (inUse.has(name) || (waiting.has(name) && contents.size > 1)) continue;
-    const heir = [...contents].find((content) => !taken.has(content));
-    if (heir === undefined) continue;
-    heirs.set(name, heir);
-    taken.add(heir);
-  }
-  return heirs;
+  // 새 글 하나는 이름 하나만 잇는다. 먼저 이은 이름이 다른 글로 옮길 수 있으면 자리를 내주게 해서, 되도록 많은 이름을 잇는다.
+  const ownerOf = new Map(); // 새 내용 → 옛 이름
+  const settle = (name, seen) => {
+    for (const content of next.get(name)) {
+      if (seen.has(content)) continue;
+      seen.add(content);
+      if (ownerOf.has(content) && !settle(ownerOf.get(content), seen)) continue;
+      ownerOf.set(content, name);
+      return true;
+    }
+    return false;
+  };
+  for (const [name, contents] of next) if (!inUse.has(name) && !(waiting.has(name) && contents.size > 1)) settle(name, new Set());
+  return new Map([...ownerOf].map(([content, name]) => [name, content]));
 }
 
 // 아직 글 표에 없는 긴 인자에 이름을 붙여 { "글": 이름 }으로 바꾸고, 쓰이는 글만 모은 글 표를 돌려준다.
@@ -1092,6 +1099,9 @@ async function recordMain(kind, write) {
     fs.mkdirSync(FIXTURES, { recursive: true });
     fs.writeFileSync(path.join(FIXTURES, name), text);
     console.log(`test/fixtures/${name}: 경우 ${Object.keys(cases).length}개를 썼습니다 (이번에 찍은 것 ${Object.keys(now).length}개).`);
+    // 찍지 못한 경우가 함께 쓰는 글이 바뀌었으면 알린다 (맞는지는 그 운영체제에서 시험을 돌려야 안다)
+    const carried = Object.keys(cases).filter((n) => !Object.hasOwn(now, n) && textRefs(cases[n]).some((ref) => old && !isDeepStrictEqual(cases[ref], old.cases[ref])));
+    if (carried.length) console.log(`  이 컴퓨터에서 찍지 못했지만 함께 쓰는 글이 바뀐 경우 ${carried.length}개 (그 운영체제에서 시험을 돌려 확인하세요): ${carried.join(", ")}`);
   } else {
     process.stdout.write(text);
   }

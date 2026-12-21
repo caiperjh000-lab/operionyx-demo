@@ -168,7 +168,7 @@ test("다시 찍기: 내용만 바뀐 긴 글은 옛 이름을 이어 써서, �
   assert.deepEqual(goldenChanges(file(old), file(got)), { removed: [], changed: ["가/work", "글/보고 지침 3", "글/보고 지침 4"] });
 });
 
-test("다시 찍기: 옛 글이 아직 쓰이거나 둘로 갈라졌으면 있던 이름의 뜻을 바꾸지 않고, 새 글에 새 번호를 붙인다", () => {
+test("다시 찍기: 옛 글이 아직 쓰이면 있던 이름의 뜻을 바꾸지 않고, 둘로 갈라졌으면 하나만 옛 이름을 잇는다", () => {
   const ref = (n) => ({ 글: `보고 지침 ${n}` });
   const old = { "가/work": guided(ref(1)), "나/work": guided(ref(1)), "글/보고 지침 1": [longText("하나")] };
   // 한쪽만 바뀜: 옛 글은 나/work가 아직 쓴다
@@ -187,4 +187,23 @@ test("다시 찍기: 옛 글이 아직 쓰이거나 둘로 갈라졌으면 있�
   assert.deepEqual([got["가/work"], got["나/work"], got["리눅스/work"]], [guided(ref(2)), guided(ref(3)), guided(ref(1))]);
   // 바뀐 것이 없으면 그대로다
   assert.deepEqual(rerecord(old, { "가/work": guided(ref(1)), "나/work": guided(ref(1)) }), old);
+});
+
+test("다시 찍기: 역할의 순서가 바뀌거나 글이 갈라지면서 합쳐져도, 이을 수 있는 이름은 모두 잇는다", () => {
+  const ref = (n) => ({ 글: `보고 지침 ${n}` });
+  const call = (role, text) => ({ role, argv: ["--append-system-prompt", text] });
+  const table = { "글/보고 지침 1": [longText("하나")], "글/보고 지침 2": [longText("둘")] };
+  // 순서가 아니라 역할을 따라 잇는다
+  const swapped = rerecord(
+    { "가/review": { calls: [call("오너", ref(1)), call("리뷰어", ref(2))] }, ...table },
+    { "가/review": { calls: [call("리뷰어", longText("새 둘")), call("오너", longText("새 하나"))] } },
+  );
+  assert.deepEqual([swapped["글/보고 지침 1"], swapped["글/보고 지침 2"]], [[longText("새 하나")], [longText("새 둘")]]);
+  // 1은 X와 Y로 갈라지고 2는 X로 합쳐졌다: 1이 X를 먼저 차지하면 2가 사라진다
+  const mixed = rerecord(
+    { "가/work": guided(ref(1)), "나/work": guided(ref(1)), "다/work": guided(ref(2)), ...table },
+    { "가/work": guided(longText("글 X")), "나/work": guided(longText("글 Y")), "다/work": guided(longText("글 X")) },
+  );
+  assert.deepEqual([mixed["글/보고 지침 1"], mixed["글/보고 지침 2"]], [[longText("글 Y")], [longText("글 X")]]);
+  assert.deepEqual([mixed["가/work"], mixed["나/work"], mixed["다/work"]], [guided(ref(2)), guided(ref(1)), guided(ref(2))]);
 });
