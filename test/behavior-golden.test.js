@@ -1,6 +1,6 @@
 // 지금 동작 고정 시험 (2) — Claude에 넘기는 환경변수 이름, 표준 입력, 화면(카드), 실패 문구.
 // 기준 파일(test/fixtures/behavior-golden.json)과 한 글자씩 비교한다. 운영체제마다 일부러 다른 줄만 운영체제별 기준을 따로 둔다.
-// 기준 파일은 OPX 작업 이전(6576fda)의 봇 동작을 찍은 것이다. 기능 스위치를 켜지 않았는데 여기가 달라지면 이 시험이 실패한다.
+// 기준 파일은 main의 2b9c570(PR #6~#10까지 합쳐진 봇) 동작을 찍은 것이다 (처음 기준은 6576fda). 기능 스위치를 켜지 않았는데 여기가 달라지면 이 시험이 실패한다.
 // 봇은 시험마다 따로 띄운 프로세스에서 돌린다 (tools/argv-case.mjs). 실제 Claude와 디스코드는 쓰지 않는다.
 import test from "node:test";
 import assert from "node:assert/strict";

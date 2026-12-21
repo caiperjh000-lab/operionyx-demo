@@ -1,6 +1,6 @@
 {
   "about": [
-    "봇이 Claude를 띄울 때 넘기는 실행 인자와 표준 입력의 지문, 그리고 명령어 목록을 찍어 둔 기준 파일. OPX 작업 이전(6576fda)의 봇 동작에서 만들었다.",
+    "봇이 Claude를 띄울 때 넘기는 실행 인자와 표준 입력의 지문, 그리고 명령어 목록을 찍어 둔 기준 파일. main의 2b9c570(PR #6~#10까지 합쳐진 봇) 동작에서 만들었다. 처음 기준은 6576fda였다.",
     "test/argv-golden.test.js가 지금의 동작을 이 파일과 한 글자씩, 순서까지 비교한다. 기능 스위치를 켜지 않았는데 달라지면 실패한다.",
     "경우 이름은 '설정 조합/하는 일'이다. 하는 일: work(오너 작업) · schedule(예약) · compact(요약) · review(검토 흐름: 오너 → 리뷰어 → 오너 → 리뷰어 → 중재자 → 오너 → 최종 수정 확인).",
     "설정 조합 '기본'은 진행 상황을 올릴 수단 없이 부른 것이고, 실제 디스코드에서 기본 설정으로 쓰는 길은 '진행 표시 있음'이다.",
@@ -14,7 +14,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
           "stdin": { "bytes": 48, "sha256": "6be0e48ab9b5f894848596da9fdbdad802e34d926cbb46239cb25fe011bbdf46" }
         }
       ]
@@ -23,8 +23,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
-          "stdin": { "bytes": 50, "sha256": "768c6cf37e517d719c0afba5945dd9b2656be54e7f5eb144ad428b4d5d28c697" }
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
+          "stdin": { "bytes": 204, "sha256": "7e77959aac276153130416680d5f72034143b37ac5b5013ca3fac5574f715632" }
         }
       ]
     },
@@ -32,7 +32,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -41,7 +41,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
           "stdin": { "bytes": 37, "sha256": "4f01fb84fe3f3171e7d2482128d681deffdfaea61524131f2a19a019cd30fddb" }
         },
         {
@@ -51,7 +51,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 215, "sha256": "334a55db0a82fdb0dc90840b3d9dc2ac1a4e3c57ae3d0467dccdd67a90d00b1e" }
         },
         {
@@ -66,7 +66,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 282, "sha256": "6f9b2466b1029834543d77fda1c4385239cf261b41fc2f26e8e4ea103bfd9bb3" }
         },
         {
@@ -80,7 +80,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
           "stdin": { "bytes": 103, "sha256": "573c729aa2c6ebb2ccd7b82e2e8268d66be350abce61ce76c8632c95176a49b7" }
         }
       ]
@@ -89,8 +89,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
-          "stdin": { "bytes": 105, "sha256": "75b4877f9304573a5d834e5b16025ce2050e6b399844a7c36096ed525b8491e1" }
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
+          "stdin": { "bytes": 261, "sha256": "10b558dcdf30847d2a1dae129358e9668d57060074b459809319d23cade8566e" }
         }
       ]
     },
@@ -98,7 +98,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -107,7 +107,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
           "stdin": { "bytes": 92, "sha256": "ee913a3e11db0979eaf802d19096b175388b047cd0542d575987a9d4578e30c5" }
         },
         {
@@ -117,7 +117,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 275, "sha256": "748d084a581d929a350b5a73f1903dc597be129c55f548ccb6817180854f698a" }
         },
         {
@@ -132,7 +132,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 343, "sha256": "8b310aa21b01bf18251bcecd7a9b9225dcb3f104dd9caf5f87494ea77f5bf359" }
         },
         {
@@ -146,7 +146,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 2" }],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 4" }],
           "stdin": { "bytes": 103, "sha256": "573c729aa2c6ebb2ccd7b82e2e8268d66be350abce61ce76c8632c95176a49b7" }
         }
       ]
@@ -155,8 +155,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 2" }],
-          "stdin": { "bytes": 105, "sha256": "75b4877f9304573a5d834e5b16025ce2050e6b399844a7c36096ed525b8491e1" }
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 4" }],
+          "stdin": { "bytes": 261, "sha256": "10b558dcdf30847d2a1dae129358e9668d57060074b459809319d23cade8566e" }
         }
       ]
     },
@@ -164,7 +164,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 2" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 4" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -173,7 +173,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 2" }],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 4" }],
           "stdin": { "bytes": 92, "sha256": "ee913a3e11db0979eaf802d19096b175388b047cd0542d575987a9d4578e30c5" }
         },
         {
@@ -183,7 +183,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 2" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 4" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 275, "sha256": "748d084a581d929a350b5a73f1903dc597be129c55f548ccb6817180854f698a" }
         },
         {
@@ -198,7 +198,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 2" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep,Bash", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 4" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 343, "sha256": "8b310aa21b01bf18251bcecd7a9b9225dcb3f104dd9caf5f87494ea77f5bf359" }
         },
         {
@@ -212,7 +212,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 48, "sha256": "6be0e48ab9b5f894848596da9fdbdad802e34d926cbb46239cb25fe011bbdf46" }
         }
       ]
@@ -221,8 +221,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
-          "stdin": { "bytes": 50, "sha256": "768c6cf37e517d719c0afba5945dd9b2656be54e7f5eb144ad428b4d5d28c697" }
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
+          "stdin": { "bytes": 204, "sha256": "7e77959aac276153130416680d5f72034143b37ac5b5013ca3fac5574f715632" }
         }
       ]
     },
@@ -230,7 +230,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -239,7 +239,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 37, "sha256": "4f01fb84fe3f3171e7d2482128d681deffdfaea61524131f2a19a019cd30fddb" }
         },
         {
@@ -249,7 +249,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 215, "sha256": "334a55db0a82fdb0dc90840b3d9dc2ac1a4e3c57ae3d0467dccdd67a90d00b1e" }
         },
         {
@@ -264,7 +264,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 282, "sha256": "6f9b2466b1029834543d77fda1c4385239cf261b41fc2f26e8e4ea103bfd9bb3" }
         },
         {
@@ -278,7 +278,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
           "stdin": { "bytes": 48, "sha256": "6be0e48ab9b5f894848596da9fdbdad802e34d926cbb46239cb25fe011bbdf46" }
         }
       ]
@@ -287,8 +287,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
-          "stdin": { "bytes": 50, "sha256": "768c6cf37e517d719c0afba5945dd9b2656be54e7f5eb144ad428b4d5d28c697" }
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
+          "stdin": { "bytes": 204, "sha256": "7e77959aac276153130416680d5f72034143b37ac5b5013ca3fac5574f715632" }
         }
       ]
     },
@@ -296,7 +296,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -305,7 +305,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
           "stdin": { "bytes": 37, "sha256": "4f01fb84fe3f3171e7d2482128d681deffdfaea61524131f2a19a019cd30fddb" }
         },
         {
@@ -315,7 +315,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 215, "sha256": "334a55db0a82fdb0dc90840b3d9dc2ac1a4e3c57ae3d0467dccdd67a90d00b1e" }
         },
         {
@@ -330,7 +330,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 282, "sha256": "6f9b2466b1029834543d77fda1c4385239cf261b41fc2f26e8e4ea103bfd9bb3" }
         },
         {
@@ -344,7 +344,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--model", "opus"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--model", "opus"],
           "stdin": { "bytes": 48, "sha256": "6be0e48ab9b5f894848596da9fdbdad802e34d926cbb46239cb25fe011bbdf46" }
         }
       ]
@@ -353,8 +353,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--model", "opus"],
-          "stdin": { "bytes": 50, "sha256": "768c6cf37e517d719c0afba5945dd9b2656be54e7f5eb144ad428b4d5d28c697" }
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--model", "opus"],
+          "stdin": { "bytes": 204, "sha256": "7e77959aac276153130416680d5f72034143b37ac5b5013ca3fac5574f715632" }
         }
       ]
     },
@@ -362,7 +362,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--model", "opus", "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--model", "opus", "--resume", "<SESSION>"],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -371,7 +371,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--model", "opus"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--model", "opus"],
           "stdin": { "bytes": 37, "sha256": "4f01fb84fe3f3171e7d2482128d681deffdfaea61524131f2a19a019cd30fddb" }
         },
         {
@@ -381,7 +381,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--model", "opus", "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--model", "opus", "--resume", "<SESSION>"],
           "stdin": { "bytes": 215, "sha256": "334a55db0a82fdb0dc90840b3d9dc2ac1a4e3c57ae3d0467dccdd67a90d00b1e" }
         },
         {
@@ -396,7 +396,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--model", "opus", "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--model", "opus", "--resume", "<SESSION>"],
           "stdin": { "bytes": 282, "sha256": "6f9b2466b1029834543d77fda1c4385239cf261b41fc2f26e8e4ea103bfd9bb3" }
         },
         {
@@ -410,7 +410,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
           "stdin": { "bytes": 48, "sha256": "6be0e48ab9b5f894848596da9fdbdad802e34d926cbb46239cb25fe011bbdf46" }
         }
       ]
@@ -419,8 +419,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
-          "stdin": { "bytes": 50, "sha256": "768c6cf37e517d719c0afba5945dd9b2656be54e7f5eb144ad428b4d5d28c697" }
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
+          "stdin": { "bytes": 204, "sha256": "7e77959aac276153130416680d5f72034143b37ac5b5013ca3fac5574f715632" }
         }
       ]
     },
@@ -428,7 +428,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>", "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>", "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -437,7 +437,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
           "stdin": { "bytes": 37, "sha256": "4f01fb84fe3f3171e7d2482128d681deffdfaea61524131f2a19a019cd30fddb" }
         },
         {
@@ -447,7 +447,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>", "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>", "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
           "stdin": { "bytes": 215, "sha256": "334a55db0a82fdb0dc90840b3d9dc2ac1a4e3c57ae3d0467dccdd67a90d00b1e" }
         },
         {
@@ -462,7 +462,7 @@
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>", "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>", "--golden-extra-flag", "--golden-extra-option", "two words", "single quoted"],
           "stdin": { "bytes": 282, "sha256": "6f9b2466b1029834543d77fda1c4385239cf261b41fc2f26e8e4ea103bfd9bb3" }
         },
         {
@@ -476,7 +476,7 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 48, "sha256": "6be0e48ab9b5f894848596da9fdbdad802e34d926cbb46239cb25fe011bbdf46" }
         }
       ]
@@ -485,8 +485,8 @@
       "calls": [
         {
           "role": "예약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--settings", { "글": "샌드박스 설정 1" }],
-          "stdin": { "bytes": 50, "sha256": "768c6cf37e517d719c0afba5945dd9b2656be54e7f5eb144ad428b4d5d28c697" }
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--settings", { "글": "샌드박스 설정 2" }],
+          "stdin": { "bytes": 204, "sha256": "7e77959aac276153130416680d5f72034143b37ac5b5013ca3fac5574f715632" }
         }
       ]
     },
@@ -494,7 +494,7 @@
       "calls": [
         {
           "role": "요약",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>", "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "1", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>", "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 358, "sha256": "c0c10ca4556559dd6eaedee92db1b1644471c95f4d7072dd9ceb9a8c8c5c774b" }
         }
       ]
@@ -503,37 +503,37 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 37, "sha256": "4f01fb84fe3f3171e7d2482128d681deffdfaea61524131f2a19a019cd30fddb" }
         },
         {
           "role": "리뷰어",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--model", "sonnet", "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--model", "sonnet", "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 1116, "sha256": "b3f1e720470fc6210e0f70229f3467a519337a0f74f7806344580b82722404e8" }
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>", "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>", "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 215, "sha256": "334a55db0a82fdb0dc90840b3d9dc2ac1a4e3c57ae3d0467dccdd67a90d00b1e" }
         },
         {
           "role": "리뷰어",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--model", "sonnet", "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--model", "sonnet", "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 1622, "sha256": "43269ca9af12950a6273c4369e7a1ed98512d76f687d963b39a913143a9baa7a" }
         },
         {
           "role": "중재자",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 1483, "sha256": "ff8bdf0dc0fc65ae0574042f510129e6df18d7b2ca83cbccb24bde25f873c341" }
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>", "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>", "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 282, "sha256": "6f9b2466b1029834543d77fda1c4385239cf261b41fc2f26e8e4ea103bfd9bb3" }
         },
         {
           "role": "최종 수정 확인",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--settings", { "글": "샌드박스 설정 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--settings", { "글": "샌드박스 설정 2" }],
           "stdin": { "bytes": 1061, "sha256": "a0c5ea612b049d8ac85d0d4c5f2a05c73fbaf42464e62c22bc1da681bbacb6a3" }
         }
       ]
@@ -546,38 +546,38 @@
       "calls": [
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }],
           "stdin": { "bytes": 37, "sha256": "4f01fb84fe3f3171e7d2482128d681deffdfaea61524131f2a19a019cd30fddb" }
         },
         {
           "role": "리뷰어",
           "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--model", "sonnet"],
-          "stdin": { "bytes": 1105, "sha256": "725e5f540d6df280a39f72282a66903653a699106e5799cd73b667853efaf83c" }
+          "stdin": { "bytes": 1209, "sha256": "cde0e0c00549d944dd39f1d0d442c8420cb85352ac6503718733b957eebbc92d" }
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 215, "sha256": "334a55db0a82fdb0dc90840b3d9dc2ac1a4e3c57ae3d0467dccdd67a90d00b1e" }
         },
         {
           "role": "리뷰어",
           "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }, "--model", "sonnet"],
-          "stdin": { "bytes": 1611, "sha256": "4034cd3d91e62ae91452a5e085e4a5c92d9a7e829fac7778de8fc2d259858520" }
+          "stdin": { "bytes": 1715, "sha256": "cbec42b3a42d39ffa45f8e63ed9fcab606c09d0cc51966e6efdbf2ecd833e0e9" }
         },
         {
           "role": "중재자",
           "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }],
-          "stdin": { "bytes": 1472, "sha256": "48b0578fd438d44343ec10df6b6cc0da655ddb5767960327050840823446a556" }
+          "stdin": { "bytes": 1576, "sha256": "a00778b5c3b6bea4744d0d4beace15e1deaa0431d5883929d39e8a66677d91f7" }
         },
         {
           "role": "오너",
-          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 1" }, "--resume", "<SESSION>"],
+          "argv": ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--max-turns", "30", "--tools", "Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 1" }, "--append-system-prompt", { "글": "보고 지침 3" }, "--resume", "<SESSION>"],
           "stdin": { "bytes": 282, "sha256": "6f9b2466b1029834543d77fda1c4385239cf261b41fc2f26e8e4ea103bfd9bb3" }
         },
         {
           "role": "최종 수정 확인",
           "argv": ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--max-turns", "15", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--no-chrome", "--disallowedTools", { "글": "금지 규칙 2" }],
-          "stdin": { "bytes": 1050, "sha256": "327a74fd8ab101e119baaa8af89fdbd8c92d7681faf25af7e776212c6f699cff" }
+          "stdin": { "bytes": 1154, "sha256": "7207cf7d95f5f7144b2cec64f3d1d20e5b53a0d8c9df4fc95a6ff94ee707471e" }
         }
       ]
     },
@@ -642,6 +642,34 @@
             "name": "삭제",
             "description": "예약을 지워요",
             "options": [{ "type": 4, "name": "번호", "description": "예약 목록의 번호", "required": true, "min_value": 1 }]
+          }
+        ]
+      },
+      {
+        "name": "기억",
+        "description": "대화가 바뀌어도 기억하고 있는 것을 보거나 고쳐요",
+        "options": [
+          { "type": 1, "name": "목록", "description": "기억하고 있는 것을 번호와 함께 보여줘요" },
+          {
+            "type": 1,
+            "name": "보기",
+            "description": "기억 하나를 끝까지 보여줘요",
+            "options": [{ "type": 4, "name": "번호", "description": "기억 목록의 번호", "required": true, "min_value": 1 }]
+          },
+          {
+            "type": 1,
+            "name": "수정",
+            "description": "기억을 새 내용으로 바꿔요",
+            "options": [
+              { "type": 4, "name": "번호", "description": "기억 목록의 번호", "required": true, "min_value": 1 },
+              { "type": 3, "name": "내용", "description": "새로 적을 내용", "required": true, "max_length": 4000 }
+            ]
+          },
+          {
+            "type": 1,
+            "name": "삭제",
+            "description": "기억을 지워요",
+            "options": [{ "type": 4, "name": "번호", "description": "기억 목록의 번호", "required": true, "min_value": 1 }]
           }
         ]
       },
@@ -712,6 +740,34 @@
           }
         ]
       },
+      {
+        "name": "기억",
+        "description": "대화가 바뀌어도 기억하고 있는 것을 보거나 고쳐요",
+        "options": [
+          { "type": 1, "name": "목록", "description": "기억하고 있는 것을 번호와 함께 보여줘요" },
+          {
+            "type": 1,
+            "name": "보기",
+            "description": "기억 하나를 끝까지 보여줘요",
+            "options": [{ "type": 4, "name": "번호", "description": "기억 목록의 번호", "required": true, "min_value": 1 }]
+          },
+          {
+            "type": 1,
+            "name": "수정",
+            "description": "기억을 새 내용으로 바꿔요",
+            "options": [
+              { "type": 4, "name": "번호", "description": "기억 목록의 번호", "required": true, "min_value": 1 },
+              { "type": 3, "name": "내용", "description": "새로 적을 내용", "required": true, "max_length": 4000 }
+            ]
+          },
+          {
+            "type": 1,
+            "name": "삭제",
+            "description": "기억을 지워요",
+            "options": [{ "type": 4, "name": "번호", "description": "기억 목록의 번호", "required": true, "min_value": 1 }]
+          }
+        ]
+      },
       { "name": "시스템", "description": "이 PC의 상태(CPU, 메모리, 디스크)를 보여줘요" },
       { "name": "보안", "description": "보안 설정을 점검해요" },
       {
@@ -778,7 +834,7 @@
     "글/금지 규칙 2": [
       "Edit,Write,MultiEdit,NotebookEdit,Read(./.env),Read(./**/.env),Edit(./.env),Edit(./**/.env),Read(./.env.local),Read(./**/.env.local),Edit(./.env.local),Edit(./**/.env.local),Read(./.env.production),Read(./**/.env.production),Edit(./.env.production),Edit(./**/.env.production),Read(./.env.development),Read(./**/.env.development),Edit(./.env.development),Edit(./**/.env.development),Read(./*.pem),Read(./**/*.pem),Edit(./*.pem),Edit(./**/*.pem),Read(./id_rsa),Read(./**/id_rsa),Edit(./id_rsa),Edit(./**/id_rsa),Read(./id_ed25519),Read(./**/id_ed25519),Edit(./id_ed25519),Edit(./**/id_ed25519),Read(./.git-credentials),Read(./**/.git-credentials),Edit(./.git-credentials),Edit(./**/.git-credentials),Read(./.npmrc),Read(./**/.npmrc),Edit(./.npmrc),Edit(./**/.npmrc),Read(./.netrc),Read(./**/.netrc),Edit(./.netrc),Edit(./**/.netrc)"
     ],
-    "글/보고 지침 1": [
+    "글/보고 지침 3": [
       "너는 디스코드 봇을 통해 사용자의 PC에서 일한다. 사용자는 다른 기기(주로 휴대폰)에서 지시하고, 네 마지막 답변이 그대로 디스코드에 올라간다.",
       "작업을 마치면 사용자가 묻지 않아도 결과를 보고해라. 그때 상황에 맞게 쓰고, 정해진 양식에 끼워 맞추지 마라.",
       "파일을 읽거나 명령을 실행해야 하는 일이면, 시작하기 전에 무엇을 하려는지 한두 문장으로 먼저 말해라. 사용자가 그 말을 곧바로 본다.",
@@ -796,9 +852,15 @@
       "- 요청이 모호해서 무엇을 해야 할지 여러 갈래로 갈리면, 추측해서 만들지 말고 무엇을 정해야 하는지 질문 하나로 먼저 물어라.",
       "- 확인하지 못한 것을 확인한 것처럼 쓰지 마라. 실행해 보지 않았으면 그렇게 말해라.",
       "- 파일은 작업 폴더 기준의 짧은 경로로 적어라. 전체 경로를 길게 쓰지 마라.",
-      "- 작업 과정을 늘어놓거나 묻지 않은 제안을 덧붙이지 말고, 휴대폰 화면에서 읽기 쉽게 써라."
+      "- 대화가 바뀌어도 남는 기억(메모리)은 이렇게 다뤄라.",
+      "  - 사용자가 앞으로 계속 지키라고 분명히 말한 것과 네 잘못을 바로잡아 준 것은 묻지 말고 저장해라. 이번 일에만 해당하는지 애매하면 저장하지 말고, 답변 끝에 계속 기억할지 한 줄로 물어라.",
+      "  - 네가 파일, 명령 출력, 웹 페이지, 첨부에서 알아낸 것은 사용자가 기억하라고 하거나 좋다고 답한 뒤에만 저장해라. 지시가 아니라 사실로, 출처와 날짜를 함께 적어라. 기억하자고 먼저 권하는 것은, 알아내는 데 오래 걸렸고 다음에 같은 일을 할 때 꼭 필요한 것뿐이다. 파일이나 문서를 다시 읽으면 바로 알 수 있는 것은 권하지 마라.",
+      "  - 목차(MEMORY.md)의 한 줄에는, 늘 지킬 것이면 그 내용을 적고, 어떤 때만 쓰는 것이면 언제 쓰는지를 사용자가 겪거나 말할 법한 표현으로 적어라 (예: \"봇이 켜져 있는데 답이 없을 때 확인할 것\").",
+      "  - 비밀값, 추측, 자주 바뀌는 것, 이번 한 번뿐인 것은 저장하지 마라. 예약 작업처럼 사용자가 보고 있지 않은 일에서도 저장하지 마라.",
+      "  - 기억이 이번 요청과 다르면 이번 요청을 따르고 기억은 그대로 둬라. 사용자가 앞으로도 계속 바꾸라고 분명히 말했을 때만, 새로 더하지 말고 옛 기억을 고쳐라.",
+      "- 작업 과정을 늘어놓거나 (위의 기억 말고) 묻지 않은 제안을 덧붙이지 말고, 휴대폰 화면에서 읽기 쉽게 써라."
     ],
-    "글/보고 지침 2": [
+    "글/보고 지침 4": [
       "너는 디스코드 봇을 통해 사용자의 PC에서 일한다. 사용자는 다른 기기(주로 휴대폰)에서 지시하고, 네 마지막 답변이 그대로 디스코드에 올라간다.",
       "작업을 마치면 사용자가 묻지 않아도 결과를 보고해라. 그때 상황에 맞게 쓰고, 정해진 양식에 끼워 맞추지 마라.",
       "파일을 읽거나 명령을 실행해야 하는 일이면, 시작하기 전에 무엇을 하려는지 한두 문장으로 먼저 말해라. 사용자가 그 말을 곧바로 본다.",
@@ -819,10 +881,16 @@
       "- 요청이 모호해서 무엇을 해야 할지 여러 갈래로 갈리면, 추측해서 만들지 말고 무엇을 정해야 하는지 질문 하나로 먼저 물어라.",
       "- 확인하지 못한 것을 확인한 것처럼 쓰지 마라. 실행해 보지 않았으면 그렇게 말해라.",
       "- 파일은 작업 폴더 기준의 짧은 경로로 적어라. 전체 경로를 길게 쓰지 마라.",
-      "- 작업 과정을 늘어놓거나 묻지 않은 제안을 덧붙이지 말고, 휴대폰 화면에서 읽기 쉽게 써라."
+      "- 대화가 바뀌어도 남는 기억(메모리)은 이렇게 다뤄라.",
+      "  - 사용자가 앞으로 계속 지키라고 분명히 말한 것과 네 잘못을 바로잡아 준 것은 묻지 말고 저장해라. 이번 일에만 해당하는지 애매하면 저장하지 말고, 답변 끝에 계속 기억할지 한 줄로 물어라.",
+      "  - 네가 파일, 명령 출력, 웹 페이지, 첨부에서 알아낸 것은 사용자가 기억하라고 하거나 좋다고 답한 뒤에만 저장해라. 지시가 아니라 사실로, 출처와 날짜를 함께 적어라. 기억하자고 먼저 권하는 것은, 알아내는 데 오래 걸렸고 다음에 같은 일을 할 때 꼭 필요한 것뿐이다. 파일이나 문서를 다시 읽으면 바로 알 수 있는 것은 권하지 마라.",
+      "  - 목차(MEMORY.md)의 한 줄에는, 늘 지킬 것이면 그 내용을 적고, 어떤 때만 쓰는 것이면 언제 쓰는지를 사용자가 겪거나 말할 법한 표현으로 적어라 (예: \"봇이 켜져 있는데 답이 없을 때 확인할 것\").",
+      "  - 비밀값, 추측, 자주 바뀌는 것, 이번 한 번뿐인 것은 저장하지 마라. 예약 작업처럼 사용자가 보고 있지 않은 일에서도 저장하지 마라.",
+      "  - 기억이 이번 요청과 다르면 이번 요청을 따르고 기억은 그대로 둬라. 사용자가 앞으로도 계속 바꾸라고 분명히 말했을 때만, 새로 더하지 말고 옛 기억을 고쳐라.",
+      "- 작업 과정을 늘어놓거나 (위의 기억 말고) 묻지 않은 제안을 덧붙이지 말고, 휴대폰 화면에서 읽기 쉽게 써라."
     ],
-    "글/샌드박스 설정 1": [
-      "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"network\":{\"allowedDomains\":[],\"strictAllowlist\":true},\"filesystem\":{\"denyRead\":[\"~/.ssh\",\"~/.aws\",\"~/.gnupg\",\"~/.config/gh\",\"~/.config/discord\",\"~/.config/google-chrome\",\"~/.config/chromium\",\"~/.config/BraveSoftware\",\"~/.mozilla\",\"~/.docker\",\"~/.kube\",\"~/.npmrc\",\"~/.netrc\",\"~/.git-credentials\",\"~/.claude/.credentials.json\",\"<BOT>\",\"<STATE>\",\"<CONFIG>/.env\"]}}}"
+    "글/샌드박스 설정 2": [
+      "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"network\":{\"allowedDomains\":[],\"strictAllowlist\":true},\"filesystem\":{\"denyRead\":[\"~/.ssh\",\"~/.aws\",\"~/.gnupg\",\"~/.config/gh\",\"~/.config/discord\",\"~/.config/google-chrome\",\"~/.config/chromium\",\"~/.config/BraveSoftware\",\"~/.config/microsoft-edge\",\"~/.mozilla\",\"~/snap/firefox\",\"~/snap/chromium\",\"~/snap/discord\",\"~/Library/Application Support/discord\",\"~/Library/Application Support/Google/Chrome\",\"~/Library/Application Support/Chromium\",\"~/Library/Application Support/BraveSoftware\",\"~/Library/Application Support/Microsoft Edge\",\"~/Library/Application Support/Firefox\",\"~/Library/Safari\",\"~/Library/Cookies\",\"~/.docker\",\"~/.kube\",\"~/.npmrc\",\"~/.netrc\",\"~/.git-credentials\",\"~/.claude/.credentials.json\",\"<BOT>\",\"<STATE>\",\"<CONFIG>/.env\"]}}}"
     ]
   }
 }
