@@ -1536,7 +1536,7 @@ function noteNews({ stopped = false } = {}) {
   }
   knownNotes = now;
   // 어느 채널의 일에서 바뀌었는지 알 수 없으면, 다른 채널의 내용을 여기에 올리지 않게 바뀌었다는 것만 알린다
-  if (out.length && (running.size || lateNews)) out.splice(0, out.length, "🧠 기억이 바뀌었어요. 다른 채널이나 멈춘 작업에서 바뀐 것일 수 있어서 내용은 적지 않아요.");
+  if (out.length && (inFlight > 1 || lateNews)) out.splice(0, out.length, "🧠 기억이 바뀌었어요. 다른 채널이나 멈춘 작업에서 바뀐 것일 수 있어서 내용은 적지 않아요.");
   lateNews = false;
   if (out.length) out.push("기억을 보거나 고치려면 `!기억`");
   if (secret) out.push("⚠️ 비밀값처럼 보이는 내용이 기억에 저장됐어요. `!기억`에서 번호를 보고 지워 주세요.");
