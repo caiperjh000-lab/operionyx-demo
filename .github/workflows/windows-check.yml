@@ -48,7 +48,7 @@ jobs:
         shell: bash
         run: |
           node --version
-          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs tools/argv-case.mjs tools/check-fixtures.mjs; do
+          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/fake-discord.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs tools/argv-case.mjs tools/check-fixtures.mjs; do
             node --check "$f"
           done
       # Node 25.5 이상은 시험이 스스로 묶는다 (tools/fake-bin.mjs). 그보다 낮은 버전에서만 여기서 묶어 준다.

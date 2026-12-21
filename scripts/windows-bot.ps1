@@ -41,15 +41,22 @@ function Get-NodeExe {
 # 이 폴더의 봇(node bot.js)이 돌고 있는 프로세스를 찾는다.
 # 봇 폴더에서 'node bot.js'(npm start)로 켠 봇은 명령줄에 폴더가 없다. 봇이 켜질 때 적어 두는 번호(bot.pid)로 알아본다.
 # 번호가 맞을 때만 이 봇으로 친다: 이름이 같은 다른 프로그램의 bot.js를 이 봇으로 잘못 알고 끄지 않게.
+# 관리자 권한으로 켠 봇은 명령줄이 보이지 않는다(빈 값). 그때는 번호가 맞고, 켜진 때가 번호를 적은 때와 비슷하면 이 봇으로 친다.
 function Get-BotProcess {
   $escaped = [regex]::Escape($BotJs)
   $known = ''
+  $written = $null
   $pidFile = Join-Path $BotDir 'bot.pid'
-  if (Test-Path -LiteralPath $pidFile) { $known = "$(Get-Content -LiteralPath $pidFile -TotalCount 1)".Trim() }
+  if (Test-Path -LiteralPath $pidFile) {
+    $known = "$(Get-Content -LiteralPath $pidFile -TotalCount 1)".Trim()
+    $written = (Get-Item -LiteralPath $pidFile -Force).LastWriteTime
+  }
   Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue | Where-Object {
     $cl = $_.CommandLine
+    $mine = $known -and "$($_.ProcessId)" -eq $known
+    if (-not $cl) { return $mine -and $_.CreationDate -and [math]::Abs(($written - $_.CreationDate).TotalMinutes) -lt 2 }
     # 봇을 켜 주는 실행기(run-logged.cjs)도 명령줄에 봇의 경로가 있지만 봇이 아니다. 봇이 끝나면 함께 끝난다.
-    $cl -and $cl -notmatch 'run-logged\.cjs' -and ($cl -match $escaped -or ($known -and "$($_.ProcessId)" -eq $known -and $cl -match '(^|[\s"])bot\.js"?\s*$'))
+    $cl -notmatch 'run-logged\.cjs' -and ($cl -match $escaped -or ($mine -and $cl -match '(^|[\s"\\/])bot(\.js)?"?\s*$'))
   }
 }
 
@@ -181,6 +188,9 @@ function Stop-Bot {
     Write-Host '봇을 껐습니다.'
   } else {
     Write-Host '봇이 아직 꺼지지 않았습니다. 잠시 뒤 다시 해 보세요.' -ForegroundColor Red
+    if (@(Get-BotProcess | Where-Object { -not $_.CommandLine }).Count -gt 0) {
+      Write-Host '관리자 권한으로 켠 봇입니다. manage.bat을 마우스 오른쪽 단추로 눌러 "관리자 권한으로 실행"한 뒤 끄고, 다음부터는 그냥 더블클릭해서 켜세요.'
+    }
   }
 }
 

@@ -326,8 +326,14 @@ function Step-Wizard {
 
 # 봇이 Claude를 실행할 때와 같은 조건으로 로그인 여부를 본다 (.env에 넣은 로그인 정보도 본다)
 function Test-ClaudeLogin {
-  & $script:Node (Join-Path $BotDir 'tools\selftest.mjs') login | Out-Null
-  return ($LASTEXITCODE -eq 0)
+  # 봇은 켠 폴더의 .env를 먼저 읽는다. 다른 폴더에서 이 도우미를 불러도 봇 폴더의 설정으로 보게 한다
+  Push-Location -LiteralPath $BotDir
+  try {
+    & $script:Node (Join-Path $BotDir 'tools\selftest.mjs') login | Out-Null
+    return ($LASTEXITCODE -eq 0)
+  } finally {
+    Pop-Location
+  }
 }
 
 function Step-Login {
@@ -479,7 +485,7 @@ function Invoke-Update {
   if (-not (Test-Path -LiteralPath (Join-Path $BotDir '.git'))) {
     Write-Warn '이 폴더는 git으로 받은 것이 아니라서 여기서는 업데이트할 수 없습니다.'
     Write-Host '아래 두 줄을 PowerShell 창에 붙여 넣으면, 설정(.env)과 기록은 그대로 두고 이 폴더를 새 버전으로 바꿉니다:'
-    Write-Host "  `$env:CLAUDE_BOT_DIR = '$BotDir'"
+    Write-Host "  `$env:CLAUDE_BOT_DIR = '$($BotDir.Replace("'", "''"))'"
     Write-Host "  $OneLiner"
     return
   }
@@ -493,7 +499,12 @@ function Invoke-Update {
     return
   }
   $after = "$(& $git -C $BotDir rev-parse HEAD)".Trim()
-  if ($before -eq $after) {
+  # 받은 뒤 패키지를 맞추고 봇을 다시 켜기 전에 끊기면, 다음에는 "이미 최신"이라 봇이 옛 코드로 계속 돈다.
+  # 그래서 다 끝날 때까지 받은 버전을 파일에 적어 두고(끝나면 비운다), 적혀 있으면 이어서 한다.
+  $pending = Join-Path "$(& $git -C $BotDir rev-parse --absolute-git-dir)".Trim() 'claude-bot-update'
+  $resumed = ($before -eq $after) -and (Test-Path -LiteralPath $pending) -and ("$(Get-Content -LiteralPath $pending -TotalCount 1)".Trim() -eq $after)
+  if ($before -ne $after) { Set-Content -LiteralPath $pending -Value $after -Encoding ascii }
+  if ($before -eq $after -and -not $resumed) {
     Write-Ok '✓ 이미 최신 버전입니다.'
     # 전에 패키지 설치가 중간에 끊겼으면 여기서 다시 맞춘다
     if (-not (Test-PackagesCurrent)) {
@@ -506,14 +517,19 @@ function Invoke-Update {
     return
   }
   Write-Host ''
-  Write-Host '바뀐 내용:'
-  & $git -C $BotDir log --oneline --no-decorate "$before..$after" | Select-Object -First 15 | Out-Host
+  if ($resumed) {
+    Write-Host '전에 받다가 멈춘 업데이트를 이어서 합니다.'
+  } else {
+    Write-Host '바뀐 내용:'
+    & $git -C $BotDir log --oneline --no-decorate "$before..$after" | Select-Object -First 15 | Out-Host
+  }
   Write-Host ''
   Step-Node
   if (-not $script:Node) { return }
   Step-Packages -Force
   if (-not $script:PackagesOk) { return }
   $script:Result = 0
+  $old = @(Get-BotProcess | ForEach-Object { $_.ProcessId })
   if ($NoStart) {
     Write-Ok '✓ 새 버전을 받았습니다 (CLAUDE_BOT_NO_START=1 이라 봇은 건드리지 않습니다).'
   } elseif (@(Get-BotProcess).Count -gt 0) {
@@ -528,6 +544,14 @@ function Invoke-Update {
   } else {
     Write-Ok '✓ 새 버전을 받았습니다. 봇은 꺼져 있습니다 (manage.bat에서 "켜기"를 고르세요).'
   }
+  if (-not $NoStart -and @(Get-BotProcess | Where-Object { $old -contains $_.ProcessId }).Count -gt 0) {
+    # 적어 둔 것을 비우지 않고 끝내므로, 봇을 끈 뒤 업데이트를 다시 하면 이어서 한다
+    Write-Warn '새 버전은 받았지만 켜져 있던 봇을 끄지 못해서, 아직 옛 버전으로 돌고 있습니다. 봇을 끈 뒤 업데이트를 다시 하세요.'
+    $script:Result = 1
+    return
+  }
+  # 옛 코드로 도는 봇이 없다 (다시 켜지 못했어도, 다음에 켜면 새 코드다)
+  Set-Content -LiteralPath $pending -Value '' -Encoding ascii
 }
 
 # 쓰던 봇 폴더를 업데이트를 받을 수 있는 폴더(git 저장소)로 바꾼다. 결과는 $script:Converted 에 남긴다.

@@ -78,23 +78,25 @@ export function envValue(v) {
   if (/[\r\n]/.test(s)) throw new Error("값에 줄바꿈을 넣을 수 없어요.");
   if (s === "" || !/[\s#"'`]/.test(s)) return s;
   if (!s.includes("'")) return `'${s}'`;
-  if (!s.includes('"')) return `"${s}"`;
-  throw new Error("값에 작은따옴표와 큰따옴표를 함께 쓸 수 없어요.");
+  // 큰따옴표 안에서는 윈도우 경로의 \n 이 줄바꿈으로 읽히므로 마지막에 쓴다
+  if (!s.includes("`")) return `\`${s}\``;
+  if (!s.includes('"') && !s.includes("\\n")) return `"${s}"`;
+  throw new Error("값에 작은따옴표와 ` 를 함께 쓸 수 없어요.");
 }
 
 /**
  * .env 내용(text)에서 updates의 항목만 바꾼 새 내용을 돌려준다.
  * 설명 줄과 다른 항목은 그대로 두고, 없는 항목은 맨 끝에 덧붙인다.
+ * 같은 항목이 여러 번 적혀 있으면 모두 바꾼다: 봇은 맨 마지막 것을 읽으므로, 하나만 바꾸면 바꾼 것이 먹지 않는다.
  */
 export function applyEnv(text, updates) {
   const lines = String(text ?? "").split(/\r?\n/);
   const left = new Map(Object.entries(updates));
   const out = lines.map((line) => {
     const m = /^\s*([A-Z_][A-Z0-9_]*)\s*=/.exec(line);
-    if (!m || !left.has(m[1])) return line;
-    const v = left.get(m[1]);
+    if (!m || !Object.hasOwn(updates, m[1])) return line;
     left.delete(m[1]);
-    return `${m[1]}=${envValue(v)}`;
+    return `${m[1]}=${envValue(updates[m[1]])}`;
   });
   if (left.size) {
     while (out.length && out.at(-1) === "") out.pop();
@@ -236,7 +238,7 @@ export function describeSettings(env, defaults = {}) {
  * ask(질문, { hidden })은 답을 돌려주고, 입력이 끝났으면 null을 돌려준다.
  */
 export function createAsker(input = process.stdin, output = process.stdout) {
-  const rl = readline.createInterface({ input, output, terminal: !!input.isTTY });
+  const rl = readline.createInterface({ input, output, terminal: !!input.isTTY, historySize: 0 }); // 앞에 넣은 토큰이 ↑ 키로 다시 나오지 않게
   const queue = [];
   const waiters = [];
   let closed = false;
@@ -405,7 +407,7 @@ export async function runWizard(
     // 4. 코드 잠금
     step("인증 앱 코드 잠금 (강력 권장)");
     say("  켜 두면 디스코드에서 !잠금해제 123456 처럼 휴대폰 인증 앱의 코드를 넣어야 봇을 쓸 수 있어요.");
-    say("  디스코드 계정이 도용돼도, 휴대폰이 없으면 봇으로 이 PC를 조작할 수 없게 됩니다.");
+    say("  디스코드 계정이 도용돼도, 휴대폰이 없으면 잠긴 봇으로 이 PC를 조작할 수 없게 됩니다. (한 번 풀면 4시간 동안 풀려 있으니, 다 쓰면 !잠금)");
     if (get("TOTP_SECRET")) {
       const keep = await askYesNo(`  이미 켜져 있어요 (${mask(get("TOTP_SECRET"))}). 그대로 둘까요?`, true);
       if (!keep) {
