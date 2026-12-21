@@ -411,6 +411,14 @@
         "test/memory-notes.test.js › 기억 알림: 비밀값처럼 보이는 것이 저장되면 가려서 보여주고, 지우라고 경고한다",
         "test/memory-notes.test.js › 기억 분리: 리뷰어와 중재자에게는 기억을 끄고, 오너에게는 켜 둔다",
         "test/memory-notes.test.js › 기억 알림: 이유와 적용 방법이 길게 붙은 기억은 핵심만 알리고, 보기 명령으로는 전부 보여준다",
+        "test/memory-notes.test.js › 기억 명령: 하나를 지운 뒤 예전 번호로 또 지우라고 하면, 다른 기억을 지우지 않고 목록을 다시 보여준다",
+        "test/memory-notes.test.js › 기억 명령: 목차나 파일을 잠깐 읽거나 지울 수 없으면, 아무것도 잃지 않고 실패했다고 알린다",
+        "test/memory-notes.test.js › 기억 명령: 목차에만 적힌 기억을 길게 고쳐도 뒷부분이 잘리지 않는다",
+        "test/memory-notes.test.js › 기억 명령: 임시 파일 자리에 바깥 파일과 이어진 파일이 있어도 바깥 파일을 덮어쓰지 않는다",
+        "test/memory-notes.test.js › 기억 명령: 고칠 내용에 비밀값처럼 보이는 것이 있으면 저장하지 않는다",
+        "test/memory-notes.test.js › 기억 알림: 기억을 저장한 뒤 작업이 실패해도 그 자리에서 알린다",
+        "test/memory-notes.test.js › 기억 알림: 다른 채널도 일하고 있으면 그쪽에서 저장한 것일 수 있다고 적는다",
+        "test/memory-notes.test.js › 기억 규칙: 예약 작업에는 사용자가 보고 있지 않으니 기억에 저장하지 말라고 함께 전한다",
         "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
       ]
     }
@@ -617,6 +625,9 @@
         "test/memory-notes.test.js › 기억 알림: 비밀값처럼 보이는 것이 저장되면 가려서 보여주고, 지우라고 경고한다",
         "test/memory-notes.test.js › 기억 분리: 리뷰어와 중재자에게는 기억을 끄고, 오너에게는 켜 둔다",
         "test/memory-notes.test.js › 기억 알림: 이유와 적용 방법이 길게 붙은 기억은 핵심만 알리고, 보기 명령으로는 전부 보여준다",
+        "test/memory-notes.test.js › 기억 알림: 기억을 저장한 뒤 작업이 실패해도 그 자리에서 알린다",
+        "test/memory-notes.test.js › 기억 알림: 다른 채널도 일하고 있으면 그쪽에서 저장한 것일 수 있다고 적는다",
+        "test/memory-notes.test.js › 기억 규칙: 예약 작업에는 사용자가 보고 있지 않으니 기억에 저장하지 말라고 함께 전한다",
         "test/memory-notes.test.js › 기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다"
       ],
       "git이 없음": [

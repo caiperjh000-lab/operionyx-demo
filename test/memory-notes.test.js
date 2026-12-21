@@ -190,6 +190,95 @@ test("기억 알림: 이유와 적용 방법이 길게 붙은 기억은 핵심�
   assert.match(await ask("!기억 보기 1", { cid: "gist" }), /사용자가 직접 요청했다/);
 });
 
+test("기억 명령: 하나를 지운 뒤 예전 번호로 또 지우라고 하면, 다른 기억을 지우지 않고 목록을 다시 보여준다", async () => {
+  setNotes({ "a.md": "가", "b.md": "나", "c.md": "다" });
+  const cid = "twice";
+  await ask("!기억", { cid });
+  await ask("!기억 삭제 1", { cid });
+  assert.match(await ask("!기억 삭제 2", { cid }), /번호를 확인/);
+  assert.ok(fs.existsSync(file("b.md")) && fs.existsSync(file("c.md")));
+});
+
+test("기억 명령: 목차나 파일을 잠깐 읽거나 지울 수 없으면, 아무것도 잃지 않고 실패했다고 알린다", async (t) => {
+  setNotes({ "a.md": "답변은 짧게" }, "- [a](a.md) — 짧게\n- 회의는 화요일\n");
+  const [index, cid] = [read("MEMORY.md"), "locked"];
+  const busy = () => Object.assign(new Error("busy"), { code: "EBUSY" });
+  await ask("!기억", { cid });
+  const real = fs.readFileSync;
+  const m1 = t.mock.method(fs, "readFileSync", (f, ...a) => {
+    if (String(f).endsWith("MEMORY.md")) throw busy();
+    return real(f, ...a);
+  });
+  for (const c of ["!기억 삭제 1", "!기억 수정 1 길게", "!기억"]) assert.match(await ask(c, { cid }), /못했어요/);
+  m1.mock.restore();
+  assert.equal(read("MEMORY.md"), index);
+  assert.equal(read("a.md"), note("a", "답변은 짧게"));
+  await ask("!기억", { cid });
+  const m2 = t.mock.method(fs, "unlinkSync", () => {
+    throw busy();
+  });
+  assert.match(await ask("!기억 삭제 1", { cid }), /못했어요/);
+  m2.mock.restore();
+  assert.match(await ask("!기억", { cid }), /답변은 짧게/);
+});
+
+test("기억 명령: 목차에만 적힌 기억을 길게 고쳐도 뒷부분이 잘리지 않는다", async () => {
+  setNotes({}, "- 회의는 화요일\n");
+  const long = "`npm test` " + "가".repeat(400) + " 끝";
+  await ask("!기억", { cid: "long" });
+  await ask(`!기억 수정 1 ${long}`, { cid: "long" });
+  assert.equal(read("MEMORY.md"), `- ${long}\n`);
+});
+
+test("기억 명령: 임시 파일 자리에 바깥 파일과 이어진 파일이 있어도 바깥 파일을 덮어쓰지 않는다", async () => {
+  const outside = path.join(tmp, "keep.md");
+  fs.writeFileSync(outside, "바깥");
+  setNotes({ "a.md": "답변은 짧게" });
+  fs.linkSync(outside, file("a.md.tmp"));
+  await ask("!기억", { cid: "tmp" });
+  await ask("!기억 수정 1 답변은 길게", { cid: "tmp" });
+  assert.match(read("a.md"), /답변은 길게/);
+  assert.equal(fs.readFileSync(outside, "utf8"), "바깥");
+});
+
+test("기억 명령: 고칠 내용에 비밀값처럼 보이는 것이 있으면 저장하지 않는다", async () => {
+  setNotes({ "a.md": "답변은 짧게" });
+  await ask("!기억", { cid: "sec" });
+  assert.match(await ask(`!기억 수정 1 토큰은 ghp_${"a1B2".repeat(9)}`, { cid: "sec" }), /비밀값[\s\S]*저장하지 않았어요/);
+  assert.match(read("a.md"), /답변은 짧게/);
+});
+
+test("기억 알림: 기억을 저장한 뒤 작업이 실패해도 그 자리에서 알린다", { skip }, async () => {
+  setNotes({});
+  await ask("안녕", { steps: [say("네")] });
+  const out = await ask("기억해줘", { steps: [{ write: { [file("f.md")]: note("f", "실패 전에 저장") }, stderr: "x", exit: 1 }] });
+  assert.match(out, /실행 실패[\s\S]*🧠 기억했어요: 실패 전에 저장/);
+});
+
+test("기억 알림: 다른 채널도 일하고 있으면 그쪽에서 저장한 것일 수 있다고 적는다", { skip }, async () => {
+  setNotes({});
+  await ask("안녕", { steps: [say("네")] });
+  const steps = [{ ...say("끝"), wait: true }, { ...say("네"), write: { [file("o.md")]: note("o", "함께 일할 때") } }];
+  const other = ask("오래 걸리는 일", { steps, cid: "long-work" });
+  while (!fs.existsSync(callsFile)) await new Promise((r) => setTimeout(r, 20));
+  const posts = [];
+  const push = async (t) => void posts.push(String(t));
+  await bot.handleMessage({ text: "짧은 일", channelId: "short-work", authorId: "1", attachments: [], reply: push, send: push, typing: () => () => {} });
+  fs.writeFileSync(goFile, "");
+  await other;
+  assert.match(posts.join("\n"), /함께 일할 때[\s\S]*다른 채널/);
+});
+
+test("기억 규칙: 예약 작업에는 사용자가 보고 있지 않으니 기억에 저장하지 말라고 함께 전한다", { skip }, async () => {
+  process.env.FAKE_INPUT = path.join(tmp, "input.jsonl");
+  await ask("보통 일", { steps: [say("네"), say("네")] });
+  await bot.execute("sched", "예약한 일", async () => {}, { scheduled: true });
+  const [normal, scheduled] = fs.readFileSync(process.env.FAKE_INPUT, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  delete process.env.FAKE_INPUT;
+  assert.doesNotMatch(normal, /예약 작업/);
+  assert.match(scheduled, /예약 작업[\s\S]*저장하지 마라[\s\S]*예약한 일/);
+});
+
 test("기억 위치: Claude Code가 알려 준 폴더가 짐작한 곳과 다르면 알려 준 곳을 쓴다", { skip }, async () => {
   setNotes({ "a.md": "짐작한 곳의 기억" });
   const real = path.join(tmp, "real-memory");
