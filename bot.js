@@ -1968,7 +1968,7 @@ function setNote(cid, title, body, { kind = "info", task = "" } = {}) {
   s.note =
     `[참고: ${title}. 이 내용에 따로 답하지 말고, 이번 요청을 처리할 때 맥락으로만 써라. ` +
     `이번 요청이 이 내용과 관계없으면 무시해라.]\n` +
-    (task ? `(그때의 원래 요청) ${clip(task, 800)}\n\n` : "") +
+    (task ? `(그때의 원래 요청) ${clipTask(task, 800)}\n\n` : "") +
     `${clip(body, 2500)}\n[참고 끝]`;
   s.note_kind = kind;
   s.note_at = Date.now();
@@ -2018,10 +2018,20 @@ function judgeCard({ title, tone, text, rec, warn = "", note = "" }) {
 }
 
 const clip = (text, n = REPORT_MAX_CHARS) => (text.length <= n ? text : text.slice(0, n) + "\n…(생략)");
-/** 요청을 줄인다. 뒤에 붙은 첨부 이미지의 위치는 자르지 않는다. */
-const clipTask = (task, n = 1500) => {
+/** 가운데를 줄이고 처음과 끝을 남긴다. */
+const clipMiddle = (text, n) => {
+  if (text.length <= n) return text;
+  const half = Math.floor(n / 2);
+  return `${text.slice(0, half)}\n…(가운데 ${(text.length - half * 2).toLocaleString("en-US")}자 생략)…\n${text.slice(-half)}`;
+};
+/**
+ * 다른 역할에 넘길 요청을 줄인다. 뒤에 붙은 첨부 이미지의 위치는 자르지 않는다.
+ * 꼭 지킬 조건은 요청 끝에 적는 일이 많다. 끝이 잘리면 리뷰어가 조건을 어긴 작업을 승인하거나,
+ * 조건을 지킨 작업을 '요청하지 않은 일'로 지적한다. 디스코드 메시지(최대 4,000자)는 줄지 않는 길이로 둔다.
+ */
+const clipTask = (task, n = 8000) => {
   const at = task.lastIndexOf(IMAGE_NOTE);
-  return at < 0 ? clip(task, n) : clip(task.slice(0, at), n) + task.slice(at);
+  return at < 0 ? clipMiddle(task, n) : clipMiddle(task.slice(0, at), n) + task.slice(at);
 };
 
 /**
