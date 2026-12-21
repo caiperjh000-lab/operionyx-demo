@@ -370,7 +370,7 @@ function main(argv) {
   const toolShown = [];
   // 지난 변경 때 적은 신고가 비교 지점에 그대로 있으면, 이번 변경의 신고로 치지 않는다 (한 번 적은 신고가 뒤의 변경까지 통과시키지 않게)
   const past = reports.tools.length ? readToolReports(show(ALLOWED)).tools : [];
-  const isPast = (report) => past.some((t) => t.file === report.file && t.reason === report.reason);
+  const isPast = (report) => past.some((t) => t.file === report.file && t.reason.trim() === report.reason.trim());
   for (const rel of WATCHED_TOOLS) {
     const report = reports.tools.find((t) => t.file === rel);
     if (touched(rel) && report && isPast(report)) problems.push(`${rel}: 도구 파일이 또 달라졌는데 지난 변경의 신고가 그대로 있음 (이번 변경의 이유로 고쳐 적으세요)`);

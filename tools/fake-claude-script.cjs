@@ -9,7 +9,7 @@
 //                 "exit": 3, "stderr": "글"    답하지 않고, 오류 글을 남긴 뒤 그 값으로 끝난다
 //                 "hang": true                 답하지 않고 기다린다 (봇이 멈출 때까지. 그래도 1분 뒤에는 스스로 끝난다)
 //               표준 입력이 언제 닫히는지 보는 단계:
-//                 "watchStdin": 5000           첫 줄을 받고 잠깐 기다린 뒤 답하고, 표준 입력이 닫힐 때까지 그 시간(밀리초)만큼 기다려
+//                 "watchStdin": 5000           첫 줄을 받고 1.5초 기다린 뒤 답하고, 표준 입력이 닫힐 때까지 그 시간(밀리초)만큼 기다려
 //                                              본 것을 FAKE_STATE의 stdin-watch.json에 적고 끝난다
 // FAKE_STATE  : 몇 번째 차례인지와 호출 기록(calls.jsonl)을 남기는 폴더
 //               기록 한 줄 = { role, n, tools, allowed, denied, mode,   ← 인자에서 뽑은 값 몇 가지
@@ -101,7 +101,7 @@ function watchStdin(used, limit, result) {
     });
     process.stdout.write(JSON.stringify(result) + "\n");
     if (process.stdin.readableEnded) finish(true);
-  }, 300);
+  }, 1500);
 }
 
 // stream-json 입력이면 첫 줄(사용자 메시지)만 읽고 바로 답한다. 봇은 결과가 나올 때까지 표준 입력을 열어 둔다.

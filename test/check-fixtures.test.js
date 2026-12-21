@@ -443,6 +443,8 @@ test("도구 파일 감시: 지난 변경 때 적은 신고가 그대로 남아 
     const stale = tool(dir);
     assert.equal(stale.code, 1, stale.out);
     assert.ok(stale.out.includes(FAKE_TOOL) && /지난 변경/.test(stale.out), stale.out);
+    put(dir, ALLOWED, reported(FAKE_TOOL, " 지난 변경의 이유 "));
+    assert.equal(tool(dir).code, 1, "앞뒤 공백만 다른 이유는 새 이유가 아니다");
     put(dir, ALLOWED, reported(FAKE_TOOL, "이번 변경의 이유"));
     const fresh = tool(dir);
     assert.equal(fresh.code, 0, fresh.out);

@@ -492,10 +492,15 @@ export async function recordRoleEnvNames({ fake = "" } = {}) {
 /** 진행 표시 방식에서 첫 줄 뒤에 더 받은 것이 있는지, 결과를 내보낸 뒤 표준 입력이 정해진 시간 안에 닫히는지 */
 export async function recordStdinClose({ fake = "" } = {}) {
   needFake(fake);
-  return withRoot(async (dirs) => {
-    const r = await runChild(dirs, envFor(dirs, { fake, settings: { APPROVALS: "on" } }), { program: "stdin-close" });
-    return expectNames(needResult(r, "표준 입력 닫힘"), STDIN_CLOSE_CASES, "표준 입력 닫힘");
-  });
+  const got = {};
+  for (const name of STDIN_CLOSE_CASES) {
+    const ask = name === STDIN_CLOSE_CASES[1]; // 채팅 승인을 켠 봇과 끈 봇을 따로 띄운다
+    await withRoot(async (dirs) => {
+      const r = await runChild(dirs, envFor(dirs, { fake, settings: { APPROVALS: ask ? "on" : "off" } }), { program: "stdin-close", options: { name, ask } });
+      Object.assign(got, expectNames(needResult(r, name), [name], name));
+    });
+  }
+  return got;
 }
 
 /** 깨지기 쉬운 글자가 든 요청 글을 두 방식(결과만 받기 · 진행 표시)으로 보내, 표준 입력의 지문과 표식이 있던 곳을 돌려준다 */
@@ -720,15 +725,12 @@ const PROGRAMS = {
     };
   },
 
-  async "stdin-close"({ useFake, say }) {
-    const one = async (channel, style) => {
-      const dir = useFake({ owner: [{ text: "받았습니다.", watchStdin: STDIN_CLOSE_MS }] });
-      const seen = path.join(dir, "stdin-watch.json");
-      await say(TASKS.work, channel, style);
-      await waitFor(() => fs.existsSync(seen), STDIN_CLOSE_MS + 5000, "가짜 Claude가 표준 입력을 지켜본 기록을 남기지 않았다");
-      return JSON.parse(fs.readFileSync(seen, "utf8"));
-    };
-    return { [STDIN_CLOSE_CASES[0]]: await one("801", { status: true }), [STDIN_CLOSE_CASES[1]]: await one("802", { status: true, ask: true }) };
+  async "stdin-close"({ useFake, say }, { name, ask }) {
+    const dir = useFake({ owner: [{ text: "받았습니다.", watchStdin: STDIN_CLOSE_MS }] });
+    const seen = path.join(dir, "stdin-watch.json");
+    await say(TASKS.work, "800", { status: true, ask });
+    await waitFor(() => fs.existsSync(seen), STDIN_CLOSE_MS + 5000, "가짜 Claude가 표준 입력을 지켜본 기록을 남기지 않았다");
+    return { [name]: JSON.parse(fs.readFileSync(seen, "utf8")) };
   },
 
   async commands({ bot }) {
