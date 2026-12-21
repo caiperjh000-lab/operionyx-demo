@@ -31,7 +31,7 @@ Object.assign(process.env, {
   PROGRESS_REPORT_SEC: "0",
   APPROVALS: "false",
   SANDBOX: "false",
-  DAILY_RUN_LIMIT: "0",
+  DAILY_RUN_LIMIT: "1000",
   ALLOWED_TOOLS: "Read,Edit,Write,Glob,Grep",
 });
 delete process.env.TOTP_SECRET;
@@ -113,5 +113,51 @@ test("대화 이어 가기: 대화가 정말 사라졌으면 새 대화로 한 �
     assert.deepEqual(r.calls, ["old", null], `새 대화로 다시 실행 (stream=${stream})`);
     assert.match(r.posts, /새 대화에서 했어요/);
     assert.equal(r.session, "new");
+  }
+});
+
+test("대화 이어 가기: 일을 하지 않았다는 것이 확실하지 않으면 다시 실행하지 않는다", { skip }, async () => {
+  const cases = {
+    "스트림 방식인데 결과 줄이 없음": { stream: true, step: { out: [], stderr: GONE, exit: 1 } },
+    "한 번에 받는 방식인데 출력이 있음": { stream: false, step: { out: [failed(2)], stderr: GONE, exit: 1 } },
+    "사라졌다는 대화가 이어 가던 대화가 아님": { stream: true, step: { out: [failed(0)], stderr: GONE + "er", exit: 1 } },
+  };
+  for (const [name, { stream, step }] of Object.entries(cases)) {
+    const r = await ask([step, { out: [result("두 번째 실행", "new")] }], { stream });
+    assert.deepEqual(r.calls, ["old"], name);
+    assert.doesNotMatch(r.posts, /두 번째 실행/, name);
+  }
+});
+
+test("하루 실행 한도: 작업이 끝나 뒷정리를 하는 동안에도 그 작업을 센다", { skip }, async () => {
+  await ask([{ out: [result("네", "old")] }], { stream: false });
+  const day = Object.keys(bot.usage).at(-1);
+  const before = bot.usage[day].runs;
+  bot.usage[day].runs = 999; // 한 번 남음
+  fs.rmSync(callsFile, { force: true });
+  const words = { type: "assistant", message: { content: [{ type: "text", text: "파일을 보겠습니다" }] } };
+  fs.writeFileSync(stepsFile, JSON.stringify([{ out: [words, toolUse, result("하나", "a")] }, { out: [result("둘", "b")] }]));
+  const posts = [];
+  const send = (channelId, onPost) => {
+    const push = async (t) => {
+      posts.push(String(t));
+      await onPost?.(String(t));
+    };
+    return bot.handleMessage({ text: "해줘", channelId, authorId: "1", attachments: [], reply: push, send: push, typing: () => () => {}, status: async () => ({ edit: async () => {}, remove: async () => {} }) });
+  };
+  try {
+    let tried = false;
+    // 첫 마디를 올리는 동안 Claude는 이미 끝났고, 봇은 첫 마디가 올라가기를 기다렸다가 사용량을 적는다
+    await send("limit-a", async (t) => {
+      if (tried || !t.includes("보겠습니다")) return;
+      tried = true;
+      for (const end = Date.now() + 15_000; bot.running.size && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+      await send("limit-b");
+    });
+    assert.equal(tried, true);
+    assert.equal(fs.readFileSync(callsFile, "utf8").trim().split("\n").length, 1);
+    assert.match(posts.join("\n"), /오늘 실행 한도/);
+  } finally {
+    bot.usage[day].runs = before;
   }
 });

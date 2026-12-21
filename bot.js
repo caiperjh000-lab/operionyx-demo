@@ -55,7 +55,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  UnlockGate, base32Decode, childEnv, countAlerts, forbiddenExtraArgs, gitLineEndingConfig, gitSafety, isLooseFile, redactSecrets, sandboxSettings,
+  isInside, UnlockGate, base32Decode, childEnv, countAlerts, forbiddenExtraArgs, gitLineEndingConfig, gitSafety, isLooseFile, redactSecrets, sandboxSettings,
   tightenFiles, unsafeGitConfig, workingDirProblems,
 } from "./security.js";
 import {
@@ -210,6 +210,40 @@ const DENY_RULES = [...new Set([...splitTools(DEFAULT_DENY_RULES), ...splitTools
 /** 쉼표로 나누되 괄호 안의 쉼표는 건드리지 않는다. */
 export function splitTools(tools) {
   return tools.split(/,(?![^()]*\))/).map((t) => t.trim()).filter(Boolean);
+}
+
+/**
+ * 읽지 못하게 막은 파일(DENY_RULES의 Read 규칙)을 git diff에서도 빼는 인자.
+ * 봇이 직접 만들어 넘기는 변경 내역에는 도구 금지 규칙이 통하지 않으므로, 여기서 빼지 않으면 비밀 파일의 내용이 넘어간다.
+ * 작업 폴더 전체를 막는 규칙이라 뺄 것을 가려낼 수 없으면 null (그때는 내용을 넘기지 않는다).
+ */
+export function diffExcludes(rules) {
+  const out = ["."]; // 작업 폴더가 저장소의 일부이면 그 폴더의 변경만
+  for (const rule of splitTools(rules)) {
+    const m = rule.match(/^Read(?:\((.*)\))?$/);
+    if (!m) continue;
+    let p = (m[1] ?? "**").trim();
+    if (/^(~\/|\/\/)/.test(p)) {
+      // 전체 경로(//c/폴더, //home/폴더)나 홈 폴더(~/) 기준: 작업 폴더 안을 가리키는 부분만 남긴다
+      let full = p[0] === "~" ? `${os.homedir().replaceAll("\\", "/")}/${p.slice(2)}` : p.slice(1);
+      if (IS_WIN) full = full.replace(/^\/([A-Za-z])(?=\/|$)/, "$1:");
+      const parts = full.split("/");
+      const wild = parts.findIndex((x) => /[*?[]/.test(x));
+      const base = (wild < 0 ? parts : parts.slice(0, wild)).join("/").replace(/^[A-Za-z]:$/, "$&/"); // 드라이브 글자만 남으면 그 드라이브의 맨 위
+      if (!base || isInside(WORKING_DIR, base)) return null;
+      if (!isInside(base, WORKING_DIR)) continue;
+      const rel = path.relative(WORKING_DIR, base).replaceAll("\\", "/");
+      if (rel.startsWith("..")) return null;
+      p = [rel, ...(wild < 0 ? [] : parts.slice(wild))].join("/");
+    } else if (!/^\.?\//.test(p)) {
+      p = `**/${p}`; // ./ 없이 적은 규칙은 안쪽 폴더의 같은 이름에도 적용된다
+    }
+    p = p.replace(/^\.?\/+/, "").replace(/\/{2,}/g, "/").replace(/\/$/, "");
+    if (p.split("/").includes("..")) continue; // 작업 폴더 밖
+    if (!p || /^\*+(\/\*+)*$/.test(p)) return null;
+    out.push(`:(exclude,glob,icase)${p}`, `:(exclude,glob,icase)${p}/**`);
+  }
+  return out;
 }
 
 /** 읽기 전용 역할의 도구 목록에 쓰기 수단이 섞여 있으면 시작을 거부. */
@@ -569,7 +603,7 @@ let logBytes = (() => {
   }
 })();
 function writeLog(level, msg) {
-  const line = `${new Date().toISOString()} [${level}] ${msg}`;
+  const line = `${new Date().toISOString()} [${level}] ${R(String(msg))}`;
   (level === "INFO" ? console.log : console.error)(line);
   try {
     // 로그가 끝없이 커져 디스크를 채우지 않게, 5MB를 넘으면 이전 것을 audit.log.1로 넘긴다 (하나만 보관)
@@ -594,12 +628,33 @@ const log = {
 };
 
 // ── 상태 저장 ─────────────────────────────────────────
-function loadJson(file, def) {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    return def;
+/**
+ * 상태 파일을 읽는다. 파일이 없으면 def.
+ * 깨졌거나 읽지 못한 것을 '없는 것'으로 다루면, 다음에 저장할 때 원래 기록을 덮어써 모든 채널의 대화가 사라진다.
+ * 그래서 깨진 파일은 다른 이름으로 남겨 두고(그때 쓸 값은 broken), 잠시 쉬며 다시 해도 읽지 못하면 봇을 켜지 않는다.
+ */
+function loadJson(file, def, broken = def) {
+  let text;
+  for (let i = 0; ; i++) {
+    try {
+      text = fs.readFileSync(file, "utf8");
+      break;
+    } catch (e) {
+      if (e.code === "ENOENT") return def;
+      if (i >= 5) throw new Error(`${path.basename(file)} 파일을 읽지 못했어요 (${e.code}). 기록을 덮어쓰지 않도록 봇을 켜지 않아요. 파일을 쓰고 있는 프로그램이 있는지 확인하고 다시 켜 주세요.`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60 * (i + 1));
+    }
   }
+  try {
+    const data = JSON.parse(text);
+    if (data !== null && typeof data === "object" && Array.isArray(data) === Array.isArray(def)) return data;
+  } catch {
+    // 아래에서 남겨 둔다
+  }
+  const kept = `${file}.broken-${Date.now()}`;
+  fs.writeFileSync(kept, text, { encoding: "utf8", mode: 0o600 });
+  log.error(`${path.basename(file)} 파일이 깨져 있어서 ${path.basename(kept)}(으)로 남겨 두고 새로 시작함`);
+  return broken;
 }
 
 function saveJson(file, data) {
@@ -640,7 +695,8 @@ export const schedules = loadJson(SCHEDULES_FILE, []);
 // !lock으로 직접 잠그면 예약 작업도 멈춘다. 다시 !unlock 할 때까지 유지하고, 봇을 껐다 켜도 유지한다.
 // (봇을 켰을 때 잠겨 있는 것은 평소 상태이므로 예약 작업은 돈다. '직접 잠갔을 때'만 멈춘다.)
 const LOCK_FILE = path.join(STATE_DIR, "lock.json");
-let schedulesPaused = loadJson(LOCK_FILE, {})?.schedules_paused === true;
+// 파일이 깨져 알 수 없으면 멈춘 것으로 본다 (잠근 줄 아는데 예약이 도는 것보다 낫다).
+let schedulesPaused = loadJson(LOCK_FILE, {}, { schedules_paused: true })?.schedules_paused === true;
 export const areSchedulesPaused = () => schedulesPaused;
 function setSchedulesPaused(v, by = "") {
   if (schedulesPaused === v) return;
@@ -697,6 +753,32 @@ const locks = new Map();
 function lockFor(cid) {
   if (!locks.has(cid)) locks.set(cid, new Mutex());
   return locks.get(cid);
+}
+
+// 작업하는 도중에 받은 !초기화: 채널 ID → '전체'인지. 작업이 끝날 때 대화를 다시 저장하므로, 그 뒤에 지운다.
+const resetLater = new Map();
+/** 대화를 지운다. 사용자의 결정을 기다리는 중재 내용은 남긴다 (all이면 그것까지). 남긴 것이 있으면 true. */
+function resetSession(cid, all, save = saveJson) {
+  const s = sessions[cid];
+  const keep = !all && liveNote(cid) ? pendingNotes(s) : null;
+  delete sessions[cid];
+  if (keep) sessions[cid] = keep;
+  save(SESSIONS_FILE, sessions);
+  return Boolean(keep);
+}
+/** 봇을 끌 때: 작업이 끝나기를 기다리던 !초기화를 지금 한다 (끄고 나면 할 사람이 없다). */
+export function flushResets() {
+  for (const [cid, all] of resetLater) resetSession(cid, all, trySave);
+}
+/** 작업 하나가 끝났을 때의 뒷정리 (메시지로 시킨 작업과 예약 작업이 함께 쓴다) */
+function endTask(cid) {
+  uis.delete(cid);
+  cancelled.delete(cid); // 단계 사이에 받은 중단 표시가 다음 작업으로 넘어가지 않게
+  if (resetLater.has(cid)) {
+    const all = resetLater.get(cid);
+    resetLater.delete(cid);
+    resetSession(cid, all, trySave);
+  }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -866,6 +948,20 @@ export function daysBefore(dateStr, n) {
 }
 
 // ── 사용량 기록 ───────────────────────────────────────
+function usageOf(role) {
+  const day = (usage[today()] ??= { runs: 0, by_role: {} });
+  const r = (day.by_role[role] ??= { runs: 0, input: 0, output: 0, cache_read: 0, cache_write: 0 });
+  return { day, r };
+}
+/** Claude를 한 번 부른 것을 센다. 시간 초과·중단·실패로 끝나 사용량을 받지 못한 것도 하루 한도에 들어간다. */
+function countRun(role) {
+  const { day, r } = usageOf(role);
+  day.runs += 1;
+  r.runs += 1;
+  trySave(USAGE_FILE, usage);
+}
+
+/** 받은 결과에서 토큰 사용량을 읽어 더한다 (횟수는 countRun이 센다) */
 function recordUsage(data, role) {
   const u = data.usage || {};
   const rec = {
@@ -889,10 +985,7 @@ function recordUsage(data, role) {
   // 권한이 없어 거부된 도구
   rec.denied = [...new Set((data.permission_denials || []).map((d) => d.tool_name || "?"))].sort();
 
-  const day = (usage[today()] ??= { runs: 0, by_role: {} });
-  day.runs += 1;
-  const r = (day.by_role[role] ??= { runs: 0, input: 0, output: 0, cache_read: 0, cache_write: 0 });
-  r.runs += 1;
+  const r = usageOf(role).r;
   for (const k of ["input", "output", "cache_read", "cache_write"]) r[k] += rec[k];
   // 30일 지난 기록은 정리
   const cutoff = daysBefore(today(), 30);
@@ -935,30 +1028,43 @@ const windowOf = (cid) => sessions[cid]?.window || CONTEXT_WINDOW;
 //   kind "info"    : 알아두면 되는 내용 (ACCEPT). !reset 하면 버린다.
 //   kind "pending" : 사용자의 결정이나 후속 조치를 기다리는 내용 (ESCALATE, NOT_DONE).
 //                    !reset 해도 남겨서, 짧은 답만 보내도 오너가 알아듣게 한다.
-const noteFields = (s) => ({ note: s.note, note_kind: s.note_kind, note_at: s.note_at });
+//   note_old : 새 메모가 생겼을 때 아직 전하지 못했던 pending 메모들 [{ text, at }]. 만료는 각자의 시각으로 본다.
+const noteFields = (s) => ({ note: s.note, note_kind: s.note_kind, note_at: s.note_at, ...(s.note_old && { note_old: s.note_old }) });
+const noteExpired = (at) => Boolean(NOTE_TTL_HOURS && at && Date.now() - at > NOTE_TTL_HOURS * 3600_000);
+
+/** !reset 뒤에도 남길 메모: 사용자의 결정을 기다리는 것만 (없으면 null) */
+function pendingNotes(s) {
+  if (s.note_kind === "pending") return noteFields(s);
+  const old = [...(s.note_old || [])]; // note_old에는 pending 메모만 들어 있다
+  const last = old.pop();
+  return last ? { note: last.text, note_kind: "pending", note_at: last.at, ...(old.length && { note_old: old }) } : null;
+}
 
 function clearNote(s) {
   delete s.note;
   delete s.note_kind;
   delete s.note_at;
+  delete s.note_old;
 }
 
 /** 아직 유효한 메모를 돌려준다. 너무 오래된 메모는 버린다. */
 function liveNote(cid) {
   const s = sessions[cid];
   if (!s?.note) return undefined;
-  if (NOTE_TTL_HOURS && s.note_at && Date.now() - s.note_at > NOTE_TTL_HOURS * 3600_000) {
+  if (noteExpired(s.note_at)) {
     clearNote(s);
     saveJson(SESSIONS_FILE, sessions);
     return undefined;
   }
-  return s.note;
+  return [...(s.note_old || []).filter((x) => !noteExpired(x.at)).map((x) => x.text), s.note].join("\n\n");
 }
 
 export const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
 // ── 진행 상황 표시 · 채팅 승인 ────────────────────────
-const oneLine = (v, n = 90) => {
+/** 한 줄로 줄인다. 자르면 비밀값의 모양이 깨져 못 가리므로 먼저 가린다. */
+const oneLine = (v, n = 90) => rawLine(R(String(v ?? "")), n);
+const rawLine = (v, n) => {
   const t = String(v ?? "").replace(/\s+/g, " ").replace(/`/g, "'").trim();
   return t.length <= n ? t : t.slice(0, n - 1) + "…";
 };
@@ -1101,7 +1207,7 @@ export function makeProgress(ui, { interval = PROGRESS_INTERVAL_MS, reportEvery 
     },
     /** 첫 마디를 올린다 (상태 메시지보다 먼저 올라가도록 같은 줄에 세운다). */
     intro(text) {
-      const t = String(text ?? "").trim();
+      const t = R(String(text ?? "")).trim();
       if (!t || closed || typeof ui.intro !== "function") return;
       const body = t.length > INTRO_MAX_CHARS ? t.slice(0, INTRO_MAX_CHARS - 1) + "…" : t;
       chain = chain.then(async () => {
@@ -1128,7 +1234,9 @@ export function approvalText(tool, input = {}, timeoutSec = APPROVAL_TIMEOUT_SEC
   const i = input || {};
   const detail = tool === "Bash" && typeof i.command === "string" ? i.command : JSON.stringify(i, null, 1);
   if (!detail || detail.length > APPROVAL_MAX_CHARS) return null;
-  const why = tool === "Bash" && i.description ? `\n설명: ${oneLine(i.description, 200)}` : "";
+  // 설명에 비밀값이 있으면 자르지 않고 그대로 둔다: 부르는 쪽이 비밀값이 든 요청으로 보고 거부한다 (화면에는 올라가지 않는다)
+  const about = rawLine(i.description, Infinity);
+  const why = tool === "Bash" && about ? `\n설명: ${R(about) === about ? rawLine(about, 200) : about}` : "";
   const wait = timeoutSec >= 60 ? `${Math.round(timeoutSec / 60)}분` : `${timeoutSec}초`;
   const fence = "`".repeat(3);
   return (
@@ -1223,6 +1331,20 @@ const INTRO_MARK = { owner: "🧭", reviewer: "🔍 **리뷰어**:", arbiter: "�
  * resume=false → 새 세션으로 실행하고 저장하지 않음 (검토·예약용)
  */
 export async function runClaude(cid, prompt, opts = {}) {
+  // 사용량은 끝날 때 적으므로, 다른 채널에서 지금 돌고 있거나 뒷정리하는 것도 함께 센다
+  if (DAILY_RUN_LIMIT && !stopping && !cancelled.has(cid) && runsToday() + inFlight >= DAILY_RUN_LIMIT) {
+    return { text: `🚫 오늘 실행 한도(${DAILY_RUN_LIMIT}회)에 도달했어요.`, ok: false, rec: null };
+  }
+  inFlight += 1;
+  try {
+    return await runOnce(cid, prompt, opts);
+  } finally {
+    inFlight -= 1;
+  }
+}
+let inFlight = 0; // 시작해서 아직 사용량을 적지 않은 실행의 수
+
+async function runOnce(cid, prompt, opts) {
   const {
     resume = true,
     tools = ALLOWED_TOOLS,
@@ -1241,21 +1363,20 @@ export async function runClaude(cid, prompt, opts = {}) {
     cancelled.delete(cid);
     return { text: "🛑 중단됨", ok: false, rec: null, cancelled: true };
   }
-  if (DAILY_RUN_LIMIT && runsToday() >= DAILY_RUN_LIMIT) {
-    return { text: `🚫 오늘 실행 한도(${DAILY_RUN_LIMIT}회)에 도달했어요.`, ok: false, rec: null };
-  }
 
   const sess = resume ? sessions[cid] || {} : {};
   let input = prompt;
 
-  // 이전 세션 요약이 있으면 새 세션 첫 메시지에 붙여서 이어감
-  if (resume && !sess.id && sess.carry) {
+  // 이전 세션 요약이 있으면 새 세션 첫 메시지에 붙여서 이어감.
+  // 첫 실행이 모델에 닿지 못하고 실패했으면 대화 ID가 생겼어도 요약이 남아 있다: 전해졌는지 알 수 없으므로 다시 붙인다.
+  if (resume && sess.carry) {
     input = `[이전 대화 요약]\n${sess.carry}\n\n[이번 요청]\n${prompt}`;
   }
 
   // 오너에게 전할 메모(중재 판정, 최종 수정 확인 결과)가 있으면 이번 요청 앞에 붙인다.
   // 따로 호출하지 않고 다음 작업에 얹어 보내므로 추가 호출이 들지 않는다.
   const note = resume && role === "work" ? liveNote(cid) : undefined;
+  const noteText = sess.note;
   if (note) input = `${note}\n\n${input}`;
 
   // 디스코드에 올릴 수단이 있으면, 진행 상황을 받아 보기 위해 스트림 방식으로 실행한다.
@@ -1435,28 +1556,37 @@ export async function runClaude(cid, prompt, opts = {}) {
     await progress?.done(); // 답변을 올리기 전에 상태 메시지를 지운다
   }
   const { code, stdout, stderr } = res;
+  const count = () => child?.pid && countRun(role); // 아래에서, 대화가 사라져 아무것도 하지 못한 시도만 빼고 센다
 
   if (cancelled.has(cid)) {
+    count();
     cancelled.delete(cid);
     return { text: "🛑 중단됨", ok: false, rec: null, cancelled: true };
   }
   if (timedOut && !resultEv) {
+    count();
     return { text: `⏱️ ${TIMEOUT_SEC}초 시간 초과로 중단했어요.`, ok: false, rec: null };
   }
 
   // 저장된 세션이 사라졌으면(만료·삭제) 세션을 버리고 새로 한 번 더 시도.
-  // 표준 출력에는 답변과 Claude가 읽은 파일 내용도 들어 있으므로 오류 출력만 보고, 아무 일도 하지 않고 끝났을 때만 다시 한다 (끝난 작업을 두 번 하지 않게).
-  const didNothing = code !== 0 && !toolSeen && !resultEv?.num_turns && (stream || !stdout.trim());
-  if (sess.id && !retried && didNothing && /no conversation found|session not found/i.test(stderr)) {
+  // 표준 출력에는 답변과 Claude가 읽은 파일 내용도 들어 있으므로 오류 출력만 보고, 아무 일도 하지 않고 끝난 것이 확실할 때만 다시 한다 (끝난 작업을 두 번 하지 않게).
+  const didNothing = code !== 0 && (stream ? !toolSeen && resultEv?.is_error && resultEv.num_turns === 0 : !stdout.trim());
+  const gone = () => stderr.split("\n").some((l) => l.trim().endsWith(`No conversation found with session ID: ${sess.id}`));
+  if (sess.id && !retried && didNothing && gone()) {
     log.warn(`세션 ${sess.id} 을(를) 찾을 수 없어 새 세션으로 재시도`);
+    // 전할 메모와, 아직 전해졌는지 확실하지 않은 이전 대화의 요약은 잃지 않게
+    const keep = { ...(sess.carry && { carry: sess.carry, carry_keep: sess.carry_keep, runs: 0 }), ...(sess.note && noteFields(sess)) };
     delete sessions[cid];
-    if (sess.note) sessions[cid] = noteFields(sess); // 전할 메모는 잃지 않게
+    if (Object.keys(keep).length) sessions[cid] = keep;
     saveJson(SESSIONS_FILE, sessions);
-    return runClaude(cid, prompt, { ...opts, retried: true });
+    // 요약할 대화가 사라졌으면 다시 하지 않는다: 새 대화에는 내용이 없어 빈 요약이 기억으로 남는다
+    if (role === "summary") return { text: "이어 가던 대화를 찾을 수 없어요.", ok: false, rec: null, gone: true };
+    return runOnce(cid, prompt, { ...opts, retried: true });
   }
+  count();
 
   if (code !== 0 && (stream ? !resultEv : !stdout.trim())) {
-    return { text: `❌ 실행 실패 (code ${code})\n\`\`\`${stderr.slice(-1500)}\`\`\``, ok: false, rec: null };
+    return { text: `❌ 실행 실패 (code ${code})\n\`\`\`${R(stderr).slice(-1500)}\`\`\``, ok: false, rec: null };
   }
 
   let data;
@@ -1476,12 +1606,15 @@ export async function runClaude(cid, prompt, opts = {}) {
   if (resume && data.session_id) {
     const s = (sessions[cid] ??= {});
     s.id = data.session_id;
-    s.runs = (s.runs || 0) + 1;
-    s.last_ctx = rec.ctx;
-    if (rec.window) s.window = rec.window;
-    delete s.carry;
-    delete s.carry_keep;
-    if (note && !data.is_error && s.note === note) clearNote(s); // 전달 완료
+    // 한도 초과·연결 오류처럼 모델에 닿지 못하고 끝난 실행은 대화 길이를 바꾸지 않고, 이전 대화의 요약도 남겨 둔다
+    if (!data.is_error || rec.ctx > 0) {
+      s.runs = (s.runs || 0) + 1;
+      s.last_ctx = rec.ctx;
+      if (rec.window) s.window = rec.window;
+      delete s.carry;
+      delete s.carry_keep;
+    }
+    if (note && !data.is_error && s.note === noteText) clearNote(s); // 전달 완료
     trySave(SESSIONS_FILE, sessions);
   }
 
@@ -1489,9 +1622,10 @@ export async function runClaude(cid, prompt, opts = {}) {
   if (data.subtype === "error_max_turns") {
     text = (text ? text + "\n" : "") + `최대 턴 수(${maxTurns})에 도달해서 멈췄어요. 이어서 하려면 '계속해줘'라고 보내세요.`;
   }
-  text ||= "(결과 없음)";
+  const empty = !text.trim();
+  if (empty) text = "(결과 없음)";
   if (data.is_error) return { text: "⚠️ " + text, ok: false, rec };
-  return { text, ok: true, rec };
+  return { text, ok: true, rec, empty };
 }
 
 /** 컨텍스트가 이 크기를 넘으면 자동 압축 (창 크기와 COMPACT_AFTER_TOKENS 중 작은 쪽) */
@@ -1499,6 +1633,8 @@ function compactLimit(cid) {
   const w = windowOf(cid);
   return COMPACT_AFTER_TOKENS ? Math.min(w, COMPACT_AFTER_TOKENS) : w;
 }
+
+const LIMIT_NAME = COMPACT_AFTER_TOKENS ? "자동 요약 기준" : "한 번에 읽을 수 있는 양";
 
 /** 컨텍스트가 경고 기준을 넘으면 한 줄 안내 */
 function contextHint(cid) {
@@ -1508,7 +1644,7 @@ function contextHint(cid) {
   const pct = (ctx / limit) * 100;
   if (pct < CONTEXT_WARN_PCT) return "";
   return (
-    `\n-# 🌊 대화가 길어졌어요: ${fmtK(ctx)} (자동 요약 기준의 ${pct.toFixed(0)}%). ` +
+    `\n-# 🌊 대화가 길어졌어요: ${fmtK(ctx)} (${LIMIT_NAME}의 ${pct.toFixed(0)}%). ` +
     "`!요약 남길 내용`으로 정리하면 다음 요청이 가볍고 정확해져요."
   );
 }
@@ -1538,8 +1674,8 @@ function needsCompact(cid) {
   const s = sessions[cid] || {};
   if (!s.id) return false;
   if (COMPACT_AFTER_RUNS && (s.runs || 0) >= COMPACT_AFTER_RUNS) return true;
-  if ((s.last_ctx || 0) >= compactLimit(cid) * 0.95) return true;
-  return false;
+  if (!COMPACT_AFTER_TOKENS) return false; // 0 = 끔
+  return (s.last_ctx || 0) >= Math.min(COMPACT_AFTER_TOKENS, windowOf(cid) * 0.95); // 창이 다 차기 전에
 }
 
 /** 대략적인 토큰 수 (한글 섞인 텍스트 기준 2.5자 ≈ 1토큰) */
@@ -1550,22 +1686,30 @@ const estTokens = (text) => Math.floor(text.length / 2.5);
  * keep: 꼭 남길 내용 지시 (예: '결정 사항과 수정한 파일만 남겨')
  */
 export async function compact(cid, keep = "", { show = false } = {}) {
+  return (await summarize(cid, keep, show)).text;
+}
+
+/** compact와 같은 일을 하고, 올릴 글과 함께 도중에 중단됐는지도 돌려준다: { text, cancelled } */
+async function summarize(cid, keep = "", show = false) {
   const s = sessions[cid] || {};
-  if (!s.id) return "요약할 대화가 없어요. (이어지는 대화가 있을 때 쓸 수 있어요)";
+  if (!s.id) return { text: "요약할 대화가 없어요. (이어지는 대화가 있을 때 쓸 수 있어요)" };
   const before = s.last_ctx || 0;
   let prompt = SUMMARY_PROMPT;
   if (keep) prompt += `\n\n[사용자 지시 — 이 기준을 최우선으로]\n${keep}`;
   // 요약은 오너와 똑같은 모델·도구 설정으로 실행한다.
   // 모델이나 도구 구성을 바꾸면 프롬프트 캐시가 깨져서, 가장 긴 대화를 통째로 다시 읽게 된다.
-  const { text: summary, ok } = await runClaude(cid, prompt, { resume: true, maxTurns: "1", role: "summary" });
-  if (!ok) return `요약에 실패해서 대화를 그대로 두었어요.\n${summary}`;
+  const { text: summary, ok, rec, empty, gone, cancelled: stopped } = await runClaude(cid, prompt, { resume: true, maxTurns: "1", role: "summary" });
+  if (stopped) return { text: "🛑 요약을 중단했어요. 대화는 그대로 남아 있어요.", cancelled: true };
+  if (gone) return { text: `${summary} 그래서 요약하지 못했고, 다음 요청은 새 대화로 시작해요.` };
+  // 비었거나 알아볼 수 없는 결과를 요약으로 저장하면 대화를 통째로 잃는다
+  if (!ok || !rec || empty) return { text: `요약에 실패해서 대화를 그대로 두었어요.\n${R(summary).slice(0, 1500)}` };
   sessions[cid] = { carry: summary.slice(0, 4000), runs: 0, carry_keep: keep };
   if (s.note) Object.assign(sessions[cid], noteFields(s)); // 아직 전하지 못한 메모는 새 세션으로 넘김
   saveJson(SESSIONS_FILE, sessions);
-  log.info(`세션 압축: channel=${cid} keep=${JSON.stringify(keep.slice(0, 100))}`);
+  log.info(`세션 압축: channel=${cid} keep=${JSON.stringify(R(keep).slice(0, 100))}`);
   let msg = `🗜️ 대화를 요약해서 새로 이어가요. (약 ${fmtK(before)} → 요약 ${fmtK(estTokens(summary))})`;
-  if (show) msg += `\n\`\`\`\n${summary.slice(0, 1500)}\n\`\`\``;
-  return msg;
+  if (show) msg += `\n\`\`\`\n${R(summary).slice(0, 1500)}\n\`\`\``;
+  return { text: msg };
 }
 
 // ── 컨텍스트 확인 ─────────────────────────────────────
@@ -1582,11 +1726,11 @@ export function contextReport(cid) {
   let tone = "info";
   let advice = "";
 
-  if (s.id) {
+  if (s.id && !s.carry) {
     const ctx = s.last_ctx || 0;
     const limit = compactLimit(cid);
     const pct = limit ? (ctx / limit) * 100 : 0;
-    body = `\`${bar(pct)}\` **${pct.toFixed(0)}%**\n${fmtK(ctx)} / 자동 요약 기준 ${fmtK(limit)}`;
+    body = `\`${bar(pct)}\` **${pct.toFixed(0)}%**\n${fmtK(ctx)} / ${LIMIT_NAME} ${fmtK(limit)}`;
     fields.push({ name: "모델이 한 번에 읽을 수 있는 양", value: fmtK(windowOf(cid)), inline: true });
     fields.push({
       name: "이 대화에서 실행한 횟수",
@@ -1783,7 +1927,7 @@ ${ruling}
 ${check}
 `;
 
-const verifyPrompt = ({ ruling, report, changes }) => `너는 중재자다. 네가 내린 FIX 판정을 오너가 제대로 반영했는지 확인한다.
+const verifyPrompt = ({ ruling, report, changes, answerOnly }) => `너는 중재자다. 네가 내린 FIX 판정을 오너가 제대로 반영했는지 확인한다.
 읽기 전용 권한만 있으니 파일을 수정하려 하지 마라.
 
 [네가 내린 판정]
@@ -1795,8 +1939,11 @@ ${report}
 [변경 내역]
 ${changes}
 
-판정의 '반드시 고쳐야 할 항목' 하나하나가 실제 파일에 반영됐는지 확인해라.
-오너의 보고만 믿지 말고 파일을 직접 열어 봐라. 새로운 지적은 추가하지 마라.
+${
+  answerOnly
+    ? "판정의 '반드시 고쳐야 할 항목' 하나하나가 위의 고친 답변에 반영됐는지 확인해라.\n파일은 바뀌지 않는 것이 정상이다. 답변의 내용이 맞는지는 실제 파일을 열어 확인해라. 새로운 지적은 추가하지 마라."
+    : "판정의 '반드시 고쳐야 할 항목' 하나하나가 실제 파일에 반영됐는지 확인해라.\n오너의 보고만 믿지 말고 파일을 직접 열어 봐라. 새로운 지적은 추가하지 마라."
+}
 
 답변 형식:
 - 항목마다 '반영됨' 또는 '반영 안 됨'과 근거 한 줄
@@ -1811,7 +1958,13 @@ CHECK: NOT_DONE    (하나라도 반영되지 않음)
  * 메모만 보고도 무슨 작업에 대한 얘기인지 알 수 있어야 한다.
  */
 function setNote(cid, title, body, { kind = "info", task = "" } = {}) {
+  // 아직 전하지 못한, 사용자의 결정을 기다리는 메모가 있으면 덮어쓰지 않고 함께 남긴다 (예약 검토가 메모를 남길 때)
+  const live = liveNote(cid);
   const s = (sessions[cid] ??= {});
+  const waiting = live ? [...(s.note_old || []), ...(s.note_kind === "pending" ? [{ text: s.note, at: s.note_at }] : [])] : [];
+  const old = waiting.filter((x) => !noteExpired(x.at)).slice(-4);
+  if (old.length) s.note_old = old;
+  else delete s.note_old;
   s.note =
     `[참고: ${title}. 이 내용에 따로 답하지 말고, 이번 요청을 처리할 때 맥락으로만 써라. ` +
     `이번 요청이 이 내용과 관계없으면 무시해라.]\n` +
@@ -1823,13 +1976,17 @@ function setNote(cid, title, body, { kind = "info", task = "" } = {}) {
 }
 
 function lastMatch(text, re) {
-  const all = [...text.matchAll(re)];
+  // 코드 상자에 든 것은 예시나 인용이므로 뺀다 (닫지 않은 상자는 글 끝까지)
+  const body = text.replace(/^[ \t]*(```|~~~)[^\n]*\n(?:[\s\S]*?^[ \t]*\1[`~]*[ \t\r]*$|[\s\S]*)/gm, "");
+  const all = [...body.matchAll(re)];
   return all.length ? all[all.length - 1][1] : "UNKNOWN";
 }
-export const verdict = (text) => lastMatch(text, /VERDICT:\s*(APPROVED|CHANGES_REQUESTED)/g);
-export const rulingOf = (text) => lastMatch(text, /RULING:\s*(ACCEPT|FIX|ESCALATE)/g);
-export const checkOf = (text) => lastMatch(text, /CHECK:\s*(NOT_DONE|DONE)/g);
-export const progressOf = (text) => lastMatch(text, /PROGRESS:\s*(YES|NO)/g);
+// 판정은 줄의 맨 앞에 쓴 것만 본다 (굵은 글씨 같은 꾸밈과 뒤의 덧붙인 말은 허용, 인용 표시 '>'가 붙은 줄은 제외). 문장 속에 인용한 문구를 판정으로 알아들으면 안 끝난 일을 '완료'로 알린다.
+const ruleLine = (key, words) => new RegExp(`^[ \\t*_#\`-]*${key}:[ \\t*_\`]*(${words})[*_\`.,]*(?=[ \\t(]|\\r?$)(?![ \\t]*(?:또는|or\\b|[|/]))`, "gm");
+export const verdict = (text) => lastMatch(text, ruleLine("VERDICT", "APPROVED|CHANGES_REQUESTED"));
+export const rulingOf = (text) => lastMatch(text, ruleLine("RULING", "ACCEPT|FIX|ESCALATE"));
+export const checkOf = (text) => lastMatch(text, ruleLine("CHECK", "NOT_DONE|DONE"));
+export const progressOf = (text) => lastMatch(text, ruleLine("PROGRESS", "YES|NO"));
 
 // 판정을 사람이 읽는 말과 카드 색으로: [표시할 말, 색]
 const VERDICT_VIEW = { APPROVED: ["✅ 승인", "ok"], CHANGES_REQUESTED: ["✏️ 수정 요청", "warn"], UNKNOWN: ["❔ 판정 없음", "muted"] };
@@ -1861,6 +2018,11 @@ function judgeCard({ title, tone, text, rec, warn = "", note = "" }) {
 }
 
 const clip = (text, n = REPORT_MAX_CHARS) => (text.length <= n ? text : text.slice(0, n) + "\n…(생략)");
+/** 요청을 줄인다. 뒤에 붙은 첨부 이미지의 위치는 자르지 않는다. */
+const clipTask = (task, n = 1500) => {
+  const at = task.lastIndexOf(IMAGE_NOTE);
+  return at < 0 ? clip(task, n) : clip(task.slice(0, at), n) + task.slice(at);
+};
 
 /**
  * 내 git의 줄바꿈 설정만 적은 파일을 만들어 그 위치를 돌려준다 (옮길 설정이 없거나 git이 없으면 undefined).
@@ -1920,14 +2082,25 @@ const GIT_UNSAFE_TEXT = (keys) =>
   "본인이 넣은 설정이 아니라면 누군가 심어 둔 것일 수 있으니 확인하세요.";
 
 /**
+ * 변경을 견줄 기준: 지금의 커밋. 커밋이 하나도 없으면 빈 폴더(빈 트리).
+ * 검토를 시작할 때 한 번 정해 두고 쓴다. 매번 HEAD와 견주면, 오너가 커밋한 변경이 '바뀐 것 없음'으로 보인다.
+ */
+async function gitBase() {
+  const head = await git("rev-parse", "--verify", "-q", "HEAD");
+  if (head.code === 0) return head.out.trim();
+  return (await git("hash-object", "-t", "tree", "--stdin")).out.trim() || "HEAD";
+}
+
+/**
  * 작업 폴더의 변경 상태 지문. git 저장소가 아니면 null.
  * 추적 파일은 diff로, 새로 만든(미추적) 파일은 크기·수정시각으로 비교한다.
  */
-export async function gitSnapshot() {
+export async function gitSnapshot(base) {
   if ((await gitUnsafeKeys()).length) return null; // 안전하지 않은 설정이 있으면 git 저장소가 아닌 것처럼 다룬다
   const status = await git("status", "--porcelain");
   if (status.code !== 0) return null;
-  const diff = await git("diff", "--no-ext-diff", "--no-textconv", "HEAD");
+  const diff = await git("diff", "--no-ext-diff", "--no-textconv", base || (await gitBase()), "--");
+  if (diff.code !== 0) return null; // 비교하지 못했으면 '바뀐 것이 없다'고 여기지 않는다
   const others = await git("ls-files", "--others", "--exclude-standard", "-z");
   const untracked = [];
   for (const name of others.out.split("\0")) {
@@ -1942,18 +2115,25 @@ export async function gitSnapshot() {
   return [status.out, diff.out, ...untracked].join("\n");
 }
 
+// 결과물이 파일이 아니라 답변인 요청(분석, 설명 등)에서 변경 내역 대신 넘기는 글과, 오너에게 고치게 할 때 앞에 붙이는 글
+const TEXT_ONLY_CHANGES =
+  "(오너가 파일을 바꾸지 않았다. 이번 요청의 결과물은 파일이 아니라 오너의 답변이다. 답변 내용이 사실인지, 빠뜨린 것이 없는지 실제 파일을 근거로 검증해라.)";
+const ANSWER_NOTE = "이번 요청의 결과물은 파일이 아니라 네 답변이다. 타당한 지적은 반영해서 답변 전체를 고쳐 다시 써라.\n\n";
+
 /** 리뷰어·중재자에게 넘길 변경 내역 (git status + diff). 길면 자른다. */
-async function gitChangesText() {
+async function gitChangesText(base) {
   const unsafe = await gitUnsafeKeys();
   if (unsafe.length) return `(${GIT_UNSAFE_TEXT(unsafe)} 관련 파일을 직접 열어 확인해라.)`;
   const status = await git("status", "--porcelain");
   if (status.code !== 0) {
     return "(git 저장소가 아니라 변경 내역을 줄 수 없다. 관련 파일을 직접 열어 확인해라.)";
   }
-  const diff = await git("diff", "--no-ext-diff", "--no-textconv", "HEAD");
+  const paths = diffExcludes(DENY_RULES);
+  const diff = paths ? await git("diff", "--no-ext-diff", "--no-textconv", base || (await gitBase()), "--", ...paths) : { code: -1 };
   let text =
-    "$ git status --porcelain\n" + (status.out || "(변경 없음)\n") +
-    "\n$ git diff HEAD\n" + (diff.out || "(추적 중인 파일의 변경 없음)\n");
+    "$ git status --porcelain\n" + (status.out || "(커밋하지 않은 변경 없음)\n") +
+    "\n$ git diff (작업을 시작할 때의 커밋과 비교. 오너가 커밋한 변경도 들어 있음. 비밀 파일은 내용을 뺌)\n" +
+    (diff.code !== 0 ? "(변경 내역을 읽지 못했다. 관련 파일을 직접 열어 확인해라.)\n" : diff.out || "(보여줄 변경 없음)\n");
   if (text.length > REVIEW_DIFF_MAX_CHARS) {
     text = text.slice(0, REVIEW_DIFF_MAX_CHARS) + "\n…(생략됨. 나머지는 파일을 직접 열어 확인해라.)";
   }
@@ -1990,9 +2170,9 @@ export async function runReadonly(cid, prompt, { tools, model, maxTurns, role })
 }
 
 /** 오너 실행. 예약 작업처럼 세션을 잇지 않는 경우엔 원래 요청을 같이 넘긴다. */
-function ownerRun(cid, prompt, { resume, model, task = "" }) {
-  if (!resume && task) prompt = `[원래 요청]\n${clip(task, 1500)}\n\n` + prompt;
-  return runClaude(cid, prompt, { resume, model, role: "work", noIntro: !!task });
+function ownerRun(cid, prompt, { resume, model, role = "work", task = "" }) {
+  if (!resume && task) prompt = `[원래 요청]\n${clipTask(task)}\n\n` + prompt;
+  return runClaude(cid, prompt, { resume, model, role, noIntro: !!task });
 }
 
 /**
@@ -2003,7 +2183,7 @@ function ownerRun(cid, prompt, { resume, model, task = "" }) {
  *   unchanged : 오너가 파일을 하나도 바꾸지 않음
  *   stop      : 확인할 수 없거나 확인을 꺼 둠 (더 진행하지 않음)
  */
-async function verifyFinalFix(cid, ruling, fix, snap, post) {
+async function verifyFinalFix(cid, ruling, fix, snap, post, { textOnly, base }) {
   if (fix.cancelled) return { state: "stop", cancelled: true };
   if (!fix.ok) {
     await post("⚠️ **최종 수정 확인** 오너의 최종 수정이 실패해서 판정이 반영되지 않았어요. 직접 확인해 주세요.");
@@ -2013,12 +2193,13 @@ async function verifyFinalFix(cid, ruling, fix, snap, post) {
     await post("-# 중재 판정에 따른 수정이라 추가 검토 없이 종료해요.");
     return { state: "stop" };
   }
-  // 파일이 하나도 안 바뀌었으면 물어볼 것도 없이 반영되지 않은 것
-  if (snap !== null && (await gitSnapshot()) === snap) return { state: "unchanged" };
+  // 파일이 하나도 안 바뀌었으면 물어볼 것도 없이 반영되지 않은 것. 단, 결과물이 답변인 요청에서는 고친 답변을 확인한다.
+  const same = snap !== null && (await gitSnapshot(base)) === snap;
+  if (same && !textOnly) return { state: "unchanged" };
 
   const res = await runReadonly(
     cid,
-    verifyPrompt({ ruling: clip(ruling), report: clip(fix.text), changes: await gitChangesText() }),
+    verifyPrompt({ ruling, report: clip(fix.text), changes: same ? TEXT_ONLY_CHANGES : await gitChangesText(base), answerOnly: same }),
     { tools: ARBITER_TOOLS, model: ARBITER_MODEL, maxTurns: ARBITER_MAX_TURNS, role: "verify" },
   );
   if (res.cancelled) return { state: "stop", cancelled: true };
@@ -2041,15 +2222,17 @@ async function verifyFinalFix(cid, ruling, fix, snap, post) {
  * 돌려주는 값: fixed(반영 확인) | not_fixed(반영 안 됨) | fix_failed(수정 실패)
  *              | unverified(확인을 끝내지 못함) | unchecked(확인을 꺼 둠)
  */
-async function finalFixLoop(cid, ruling, post, { resume, model, task }) {
+async function finalFixLoop(cid, ruling, post, { resume, model, role, task, textOnly, base, stats }) {
   const hint = "-# 자동으로 더 고치지는 않아요. `남은 항목 고쳐줘`라고 보내면 오너가 이어서 고쳐요.";
-  let prompt = finalFixPrompt({ ruling: clip(ruling) });
+  // 판정문은 자르지 않는다: 잘린 뒤쪽 항목은 오너도 확인하는 쪽도 모른 채 '완료'로 끝난다
+  let prompt = finalFixPrompt({ ruling });
   let lastCheck = "";
   for (let n = 1; ; n++) {
-    const snap = await gitSnapshot();
-    const fix = await ownerRun(cid, prompt, { resume, model, task });
+    const snap = await gitSnapshot(base);
+    const fix = await ownerRun(cid, (textOnly ? ANSWER_NOTE : "") + prompt, { resume, model, role, task });
+    if (stats && !fix.cancelled) stats.fixes += 1;
     if (!fix.cancelled) await post(`🛠️ **최종 수정${n > 1 ? ` ${n}차` : ""}**\n${fix.text}${usageLine(fix.rec)}`, "owner");
-    const v = await verifyFinalFix(cid, ruling, fix, snap, post);
+    const v = await verifyFinalFix(cid, ruling, fix, snap, post, { textOnly, base });
     if (v.cancelled) return "cancelled";
     if (v.state === "done") return "fixed";
     if (v.state === "stop") {
@@ -2081,7 +2264,7 @@ async function finalFixLoop(cid, ruling, post, { resume, model, task }) {
       return "not_fixed";
     }
     await post("-# 반영되지 않은 항목이 있어서 오너가 마저 고쳐요.");
-    prompt = refixPrompt({ ruling: clip(ruling), check: clip(v.text) });
+    prompt = refixPrompt({ ruling, check: v.text });
   }
 }
 
@@ -2091,7 +2274,7 @@ async function finalFixLoop(cid, ruling, post, { resume, model, task }) {
  * - ACCEPT / ESCALATE: 오너를 부르지 않고, 판정 내용을 오너의 다음 작업에 전한다
  * 돌려주는 값: accepted | escalated | no_ruling | no_arbiter | finalFixLoop의 결과
  */
-export async function arbitrate(cid, task, report, review, reason, post, { resume, model }) {
+export async function arbitrate(cid, task, report, review, reason, post, { resume, model, role, textOnly = false, base, stats }) {
   if (ARBITER_MODE === "off") {
     await post(`↩️ ${reason}. 남은 지적은 직접 확인해 주세요.`);
     return "no_arbiter";
@@ -2101,10 +2284,10 @@ export async function arbitrate(cid, task, report, review, reason, post, { resum
     cid,
     arbiterPrompt({
       reason,
-      task: clip(task, 1500),
+      task: clipTask(task),
       report: clip(report),
       review: clip(review),
-      changes: await gitChangesText(),
+      changes: textOnly ? TEXT_ONLY_CHANGES : await gitChangesText(base),
     }),
     { tools: ARBITER_TOOLS, model: ARBITER_MODEL, maxTurns: ARBITER_MAX_TURNS, role: "arbiter" },
   );
@@ -2121,7 +2304,7 @@ export async function arbitrate(cid, task, report, review, reason, post, { resum
     if (told) await post(`-#${told}`);
     return "accepted";
   } else if (r === "FIX") {
-    return finalFixLoop(cid, text, post, { resume, model, task });
+    return finalFixLoop(cid, text, post, { resume, model, role, task, textOnly, base, stats });
   } else {
     if (resume && ok) {
       setNote(
@@ -2169,7 +2352,7 @@ export function outcomeLine(code) {
 
 /**
  * 결과 카드. 색으로 완료(초록)·미완료(노랑)·실패(빨강)·중단(회색)을 구분한다.
- * stats = { reviews: 검토 횟수, fixes: 오너가 고치거나 반박한 횟수, ms: 걸린 시간 }
+ * stats = { reviews: 검토 횟수, fixes: 오너가 고치거나 반박한 횟수, ms: 걸린 시간, hint: 함께 알릴 안내 }
  */
 export function outcomeCard(code, stats = {}) {
   const o = OUTCOMES[code];
@@ -2178,7 +2361,8 @@ export function outcomeCard(code, stats = {}) {
   if (stats.reviews) parts.push(`검토 ${stats.reviews}회`);
   if (stats.fixes) parts.push(`수정 ${stats.fixes}회`);
   if (stats.ms) parts.push(`걸린 시간 ${fmtElapsed(stats.ms)}`);
-  return new Card({ tone: o[0], title: `${o[1]} ${o[2]}`, body: o[3], footer: parts.join(" · "), text: outcomeLine(code) });
+  const hint = stats.hint ? `\n${stats.hint}` : "";
+  return new Card({ tone: o[0], title: `${o[1]} ${o[2]}`, body: o[3] + hint, footer: parts.join(" · "), text: outcomeLine(code) + hint });
 }
 
 /** 작업 폴더 상태의 짧은 지문 (같은 상태로 되돌아왔는지 비교하는 데 씀) */
@@ -2203,23 +2387,26 @@ async function runWithReview(cid, task, post, opts) {
   const stats = { reviews: 0, fixes: 0 };
   const code = await reviewLoop(cid, task, post, { ...opts, stats });
   log.info(`검토 종료: channel=${cid} 결과=${code || "검토 생략"}`);
-  const card = outcomeCard(code, { ...stats, ms: Date.now() - t0 });
-  if (card) await post(card);
+  const hint = opts.resume ? contextHint(cid).trim() : "";
+  // 안내는 결과 카드에 함께 적는다: 따로 올리면 답장 알림이 카드가 아니라 안내로 간다
+  const card = outcomeCard(code, { ...stats, ms: Date.now() - t0, hint });
+  if (card || hint) await post(card || hint, undefined, { reply: true });
 }
 
 /** 검토 흐름 본체. 어떻게 끝났는지를 돌려준다 (outcomeLine 참고, 검토를 생략했으면 ""). */
-async function reviewLoop(cid, task, post, { resume, model, explicit = false, stats = { reviews: 0, fixes: 0 } }) {
+async function reviewLoop(cid, task, post, { resume, model, role, explicit = false, stats = { reviews: 0, fixes: 0 } }) {
   {
     const unsafe = await gitUnsafeKeys();
     if (unsafe.length) await post(`⚠️ ${GIT_UNSAFE_TEXT(unsafe)}\n-# 그래서 이번 검토는 변경 내역 없이 진행하고, 반박·되돌아감 감지는 동작하지 않아요.`);
   }
-  const before = await gitSnapshot();
-  let owner = await ownerRun(cid, task, { resume, model });
+  const base = (await gitUnsafeKeys()).length ? undefined : await gitBase();
+  const before = await gitSnapshot(base);
+  let owner = await ownerRun(cid, task, { resume, model, role });
   if (owner.cancelled) return "cancelled"; // 사용자가 멈춤: 결과 카드에서 한 번만 알린다
   await post(`🛠️ **오너 작업 결과**\n${owner.text}${usageLine(owner.rec)}`, "owner");
   if (!owner.ok) return "owner_failed";
 
-  const first = await gitSnapshot();
+  const first = await gitSnapshot(base);
   // 오너가 파일을 바꾸지 않았으면 결과물은 '답변'이다 (분석, 설명, 조사 등).
   let textOnly = before !== null && first === before;
   // 자동 검토(REVIEW_MODE=always)에서는 사용량을 아끼려고 생략하지만,
@@ -2230,8 +2417,8 @@ async function reviewLoop(cid, task, post, { resume, model, explicit = false, st
   }
   const changesText = async () =>
     textOnly
-      ? "(오너가 파일을 바꾸지 않았다. 이번 요청의 결과물은 파일이 아니라 오너의 답변이다. 답변 내용이 사실인지, 빠뜨린 것이 없는지 실제 파일을 근거로 검증해라.)"
-      : gitChangesText();
+      ? TEXT_ONLY_CHANGES
+      : gitChangesText(base);
 
   // 직전 오너 차례가 '파일 변경 없는 반박'이었으면, 그때 리뷰어가 냈던 검토 의견이 들어 있다.
   let rebutted = null;
@@ -2246,19 +2433,19 @@ async function reviewLoop(cid, task, post, { resume, model, explicit = false, st
     const isRecheck = !isReply && prevReview !== null;
     const prompt = isReply
       ? rebuttalPrompt({
-          task: clip(task, 1500),
+          task: clipTask(task),
           prevReview: clip(rebutted),
           rebuttal: clip(owner.text),
           changes: await changesText(),
         })
       : isRecheck
         ? reReviewPrompt({
-            task: clip(task, 1500),
+            task: clipTask(task),
             prevReview: clip(prevReview),
             report: clip(owner.text),
             changes: await changesText(),
           })
-        : reviewPrompt({ task: clip(task, 1500), report: clip(owner.text), changes: await changesText() });
+        : reviewPrompt({ task: clipTask(task), report: clip(owner.text), changes: await changesText() });
     const review = await runReadonly(cid, prompt, {
       tools: REVIEW_TOOLS,
       model: REVIEW_MODEL,
@@ -2282,20 +2469,18 @@ async function reviewLoop(cid, task, post, { resume, model, explicit = false, st
       reason = `검토·수정을 ${fixes}회 반복했지만 합의하지 못함 (안전 상한)`;
     }
     if (reason) {
-      return arbitrate(cid, task, owner.text, review.text, reason, post, { resume, model });
+      return arbitrate(cid, task, owner.text, review.text, reason, post, { resume, model, role, textOnly, base, stats });
     }
 
-    const snap = await gitSnapshot();
+    const snap = await gitSnapshot(base);
     const fix = isReply ? fixAfterReplyPrompt : fixPrompt;
-    const answerNote = textOnly
-      ? "이번 요청의 결과물은 파일이 아니라 네 답변이다. 타당한 지적은 반영해서 답변 전체를 고쳐 다시 써라.\n\n"
-      : "";
-    owner = await ownerRun(cid, answerNote + fix({ review: clip(review.text) }), { resume, model, task });
+    const answerNote = textOnly ? ANSWER_NOTE : "";
+    owner = await ownerRun(cid, answerNote + fix({ review: clip(review.text) }), { resume, model, role, task });
     if (owner.cancelled) return "cancelled";
     fixes += 1;
     stats.fixes = fixes;
     // 오너가 파일을 고치지 않았으면 '수정'이 아니라 '반박'
-    const after = await gitSnapshot();
+    const after = await gitSnapshot(base);
     // 결과물이 답변인 요청에서는 파일이 안 바뀌는 것이 정상이므로 '반박'으로 보지 않는다
     const onlyRebuttal = !textOnly && owner.ok && snap !== null && after === snap;
     if (textOnly && snap !== null && after !== snap) textOnly = false; // 오너가 파일을 고치기 시작함
@@ -2306,7 +2491,7 @@ async function reviewLoop(cid, task, post, { resume, model, explicit = false, st
     if (onlyRebuttal) {
       if (isReply && ARBITER_WHEN.has("rebuttal")) {
         // 리뷰어가 이미 반박에 답했는데도 오너가 다시 거부 → 더 주고받아도 같으므로 중재
-        return arbitrate(cid, task, owner.text, review.text, "리뷰어가 반박에 답했지만 오너가 다시 받아들이지 않음 (파일 변경 없음)", post, { resume, model });
+        return arbitrate(cid, task, owner.text, review.text, "리뷰어가 반박에 답했지만 오너가 다시 받아들이지 않음 (파일 변경 없음)", post, { resume, model, role, textOnly, base, stats });
       }
       // 다음 차례에 리뷰어가 이 반박에 답하게 한다
       rebutted = review.text;
@@ -2317,7 +2502,7 @@ async function reviewLoop(cid, task, post, { resume, model, explicit = false, st
       if (after !== null && !textOnly) {
         const key = stateKey(after);
         if (seen.has(key) && ARBITER_WHEN.has("loop")) {
-          return arbitrate(cid, task, owner.text, review.text, "오너의 수정으로 파일이 이전에 검토받은 상태로 되돌아감 (같은 자리를 맴돎)", post, { resume, model });
+          return arbitrate(cid, task, owner.text, review.text, "오너의 수정으로 파일이 이전에 검토받은 상태로 되돌아감 (같은 자리를 맴돎)", post, { resume, model, role, base, stats });
         }
         seen.add(key);
       }
@@ -2344,14 +2529,19 @@ export async function execute(cid, text, post, { scheduled = false } = {}) {
 
   const resume = !(scheduled && SCHEDULE_NEW_SESSION);
   const model = scheduled ? SCHEDULE_MODEL || MODEL : MODEL;
+  const role = scheduled ? "schedule" : "work"; // 예약은 사용자의 결정을 기다리는 메모를 읽지 않고, 승인도 묻지 않는다
 
-  if (resume && needsCompact(cid)) await post(await compact(cid));
-
-  cancelled.delete(cid);
+  // 여기서 중단 표시(cancelled)를 지우지 않는다: 요약하거나 글을 올리는 동안 받은 !중단·!잠금이 사라져 작업이 시작된다.
+  // 표시는 작업이 끝날 때 지우므로 앞선 작업의 것이 남아 있지 않다.
+  if (resume && needsCompact(cid)) {
+    const r = await summarize(cid);
+    await post(r.cancelled ? `${r.text} 시키신 작업은 시작하지 않았어요.` : r.text);
+    if (r.cancelled) return;
+  }
   if (useReview) {
-    await runWithReview(cid, text, post, { resume, model, explicit });
+    await runWithReview(cid, text, post, { resume, model, role, explicit });
   } else {
-    const { text: result, rec } = await runClaude(cid, text, { resume, model, role: scheduled ? "schedule" : "work" });
+    const { text: result, rec } = await runClaude(cid, text, { resume, model, role });
     await post(result + usageLine(rec) + (resume ? contextHint(cid) : ""), "owner", { ping: true });
   }
 }
@@ -2404,7 +2594,7 @@ function describe(s) {
   else if (sameDays(s.days, DAY_PRESETS["평일"])) dl = "평일";
   else if (sameDays(s.days, DAY_PRESETS["주말"])) dl = "주말";
   else dl = s.days.map((d) => WEEKDAY_LABEL[d]).join(",");
-  return `\`#${s.id}\` ${dl} ${s.time} — ${s.prompt.slice(0, 80)}`;
+  return `\`#${s.id}\` ${dl} ${s.time} — ${R(s.prompt).slice(0, 80)}`;
 }
 
 /** 지금 실행할 예약을 골라 last_run을 기록하고 돌려준다. */
@@ -2528,7 +2718,7 @@ export function handleScheduleCmd(cid, authorId, arg) {
   const s = { id, channel_id: cid, days: parsed.days, time: parsed.time, prompt: parsed.prompt, created_by: authorId };
   schedules.push(s);
   saveJson(SCHEDULES_FILE, schedules);
-  log.info(`예약 추가: ${JSON.stringify(s)}`);
+  log.info(`예약 추가: ${JSON.stringify({ ...s, prompt: R(s.prompt) })}`);
   return `✅ 예약했어요: ${describe(s)} (${TIMEZONE})`;
 }
 
@@ -2679,7 +2869,7 @@ export function isRealDirInside(dir, root = WORKING_DIR) {
 }
 
 /** 오래된 첨부 이미지를 지운다. */
-function cleanupAttachments() {
+export function cleanupAttachments() {
   if (!ATTACH_KEEP_HOURS) return;
   const root = path.join(WORKING_DIR, ATTACH_DIR_NAME);
   if (!fs.existsSync(root)) return;
@@ -2728,6 +2918,7 @@ async function saveImage(cid, buf, name, kind) {
  * 이미지를 작업 폴더에 저장한 뒤 경로를 지시문에 붙인다.
  * 돌려주는 값: 처리된 지시문. 처리할 수 없으면 null (이미 사용자에게 알린 상태).
  */
+const IMAGE_NOTE = "\n\n[첨부 이미지 — Read 도구로 열어서 직접 확인해라]\n";
 async function ingestAttachments(msg, text) {
   const cid = msg.channelId;
   const notes = [];
@@ -2762,7 +2953,7 @@ async function ingestAttachments(msg, text) {
   if (images.length) {
     text =
       (text || "첨부한 이미지를 보고 무엇인지 설명해라.") +
-      "\n\n[첨부 이미지 — Read 도구로 열어서 직접 확인해라]\n" +
+      IMAGE_NOTE +
       images.map((p) => `- ${p}`).join("\n");
   }
   log.info(`첨부: channel=${cid} 이미지 ${images.length} 건너뜀 ${notes.length}`);
@@ -3087,7 +3278,7 @@ export function statusReport(cid) {
   const n = schedules.filter((x) => String(x.channel_id) === cid).length;
   const onOff = (v) => (v ? "켬" : "끔");
   const busy = running.has(cid);
-  const talk = s.id
+  const talk = s.id && !s.carry
     ? `이어가는 중 · ${s.runs || 0}회 · 마지막 입력 ${fmtK(s.last_ctx || 0)}`
     : s.carry
       ? "요약을 이어받아 새로 시작할 예정"
@@ -3229,7 +3420,7 @@ export async function handleMessage(msg) {
   let text = normalizeCommand(msg.text); // 한국어 명령(!검토 등)을 영어 명령으로
   const attachments = msg.attachments || [];
   log.info(
-    `요청: user=${msg.authorId} channel=${cid} text=${JSON.stringify(text.slice(0, 200).replace(/^(!unlock)\s+\S+/, "$1 ***"))}` +
+    `요청: user=${msg.authorId} channel=${cid} text=${JSON.stringify(R(text.replace(/^(!unlock)\s+\S+/, "$1 ***")).slice(0, 200))}` +
       (attachments.length ? ` 첨부=${attachments.length}` : ""),
   );
 
@@ -3288,12 +3479,12 @@ export async function handleMessage(msg) {
   }
 
   if (text === "!reset" || text === "!reset all") {
-    // 사용자의 결정을 기다리는 중재 내용은 !reset 해도 남긴다 (!reset all은 전부 버림)
-    const s = sessions[cid];
-    const keep = text === "!reset" && liveNote(cid) && s.note_kind === "pending" ? noteFields(s) : null;
-    delete sessions[cid];
-    if (keep) sessions[cid] = keep;
-    saveJson(SESSIONS_FILE, sessions);
+    const all = text === "!reset all";
+    if (locks.get(cid)?.locked) {
+      resetLater.set(cid, all || Boolean(resetLater.get(cid)));
+      return msg.reply("🔄 지금 하는 작업이 끝나면 대화를 초기화할게요. 그다음 요청은 새 대화로 시작돼요. 작업도 멈추려면 `!중단`을 보내세요.");
+    }
+    const keep = resetSession(cid, all);
     return msg.reply(
       keep
         ? "🔄 대화를 초기화했어요. 아직 결정하지 않은 중재 내용은 남겨 두었고, 다음 요청 때 오너에게 전달돼요. 그것까지 버리려면 `!초기화 전체`를 보내세요."
@@ -3344,7 +3535,8 @@ export async function handleMessage(msg) {
   // who가 있으면(owner·reviewer·arbiter) 그 역할의 이름으로 올린다. 그럴 수 없는 곳에서는 봇 이름으로 올린다.
   // ping이 참이면, 역할 이름으로 올릴 때 마지막 조각에서 요청한 사람을 불러 알림이 가게 한다
   // (봇 이름으로 올릴 때는 답장 형태라 원래 알림이 간다).
-  let post = async (out, who, { ping = false } = {}) => {
+  // reply가 참이면(검토의 결과 카드), 다른 글이 답장 자리를 먼저 썼어도 답장으로 올려 알림이 가게 한다.
+  let post = async (out, who, { ping = false, reply = false } = {}) => {
     // 조각으로 나누기 전에 가린다 (토큰·개인 키가 조각 경계에 걸리면 못 잡으므로). 카드는 나누지 않고 한 장으로 올린다
     const safe = R(out);
     const parts = isCard(safe) ? [safe] : chunk(safe);
@@ -3352,7 +3544,7 @@ export async function handleMessage(msg) {
       const mention = ping && i === parts.length - 1 ? msg.authorId : null;
       if (PERSONAS && who && msg.sendAs && (await msg.sendAs(who, parts[i], mention))) {
         // 역할 이름으로 올렸음
-      } else if (first) {
+      } else if (first || (reply && i === 0 && PERSONAS && msg.sendAs)) {
         first = false;
         await msg.reply(parts[i]);
       } else {
@@ -3369,6 +3561,7 @@ export async function handleMessage(msg) {
       // 차례를 기다리는 사이에 !잠금이 있었다. 도용한 사람이 줄 세워 둔 작업일 수 있으므로 시작하지 않는다.
       log.warn(`잠근 뒤라 기다리던 작업을 시작하지 않음: user=${msg.authorId} channel=${cid}`);
       await msg.reply("🔒 기다리는 사이에 봇이 잠겨서 이 작업은 시작하지 않았어요. 잠금을 푼 뒤 다시 보내 주세요.").catch(() => {});
+      endTask(cid); // 답을 올리는 사이에 받은 중단 표시가 다음 작업으로 넘어가지 않게
       return;
     }
     const stopTyping = msg.typing();
@@ -3420,8 +3613,7 @@ export async function handleMessage(msg) {
       log.error(`작업 중 오류: channel=${cid}`, e);
       await post(`❌ 봇 내부 오류: \`${e?.name}: ${e?.message}\``).catch(() => {});
     } finally {
-      uis.delete(cid);
-      cancelled.delete(cid); // 단계 사이에 받은 중단 표시가 다음 작업으로 넘어가지 않게
+      endTask(cid);
       stopTyping();
     }
   });
@@ -3444,6 +3636,14 @@ export async function runScheduled(s, send, typing, { status, sendAs, batch = Sy
   if (schedulesPaused) {
     // 사용자가 !lock으로 잠가 둔 동안에는 예약 작업을 실행하지 않는다 (채널에 글도 올리지 않음)
     log.warn(`예약 건너뜀: #${s.id} channel=${cid} (잠금으로 예약 작업이 멈춰 있음)`);
+    return false;
+  }
+  if (s.created_by && !ALLOWED_USER_IDS.has(String(s.created_by))) {
+    // 봇을 쓸 수 있는 사람 목록에서 빠진 사람이 만들어 둔 예약
+    log.warn(`예약 건너뜀: #${s.id} channel=${cid} (만든 사람이 허용 목록에 없음: user=${s.created_by})`);
+    await Promise.resolve(
+      send(`⏭️ 예약 작업 \`#${s.id}\`은 만든 사람이 더는 봇을 쓸 수 없어서 실행하지 않았어요. 필요 없으면 \`!예약 삭제 ${s.id}\`로 지워 주세요.`),
+    ).catch((e) => log.warn(`건너뜀 안내 실패: ${e?.message}`));
     return false;
   }
   const active = schedActive.get(cid);
@@ -3472,6 +3672,7 @@ async function runScheduledLocked(s, cid, send, typing, status, mine, sendAs) {
     if (schedulesPaused) {
       // 차례를 기다리는 사이에 !잠금으로 예약 작업이 멈췄다
       log.warn(`예약 건너뜀: #${s.id} channel=${cid} (기다리는 사이에 잠금으로 예약 작업이 멈춤)`);
+      endTask(cid);
       return;
     }
     mine.id = s.id;
@@ -3508,14 +3709,13 @@ async function runScheduledLocked(s, cid, send, typing, status, mine, sendAs) {
       });
     }
     try {
-      await post(`⏰ 예약 작업 \`#${s.id}\` 시작: ${s.prompt.slice(0, 100)}`);
+      await post(`⏰ 예약 작업 \`#${s.id}\` 시작: ${R(s.prompt).slice(0, 100)}`);
       await execute(cid, s.prompt, post, { scheduled: true });
     } catch (e) {
       log.error(`예약 작업 #${s.id} 오류`, e);
       await post(`❌ 예약 작업 \`#${s.id}\` 중 오류: \`${e?.name}: ${e?.message}\``).catch(() => {});
     } finally {
-      uis.delete(cid);
-      cancelled.delete(cid); // 단계 사이에 받은 중단 표시가 다음 작업으로 넘어가지 않게
+      endTask(cid);
       stopTyping();
     }
   });
@@ -3878,7 +4078,7 @@ async function start() {
       if (isTask) {
         first = false;
         const what = it.commandName === "검토" ? "🔍 검토 요청" : "📝 요청";
-        await it.editReply(R(`**${what}**\n>>> ${clip(String(opt("내용")), 1800)}`));
+        await it.editReply(`**${what}**\n>>> ${clip(R(String(opt("내용"))), 1800)}`);
       }
       // 답장 자리를 쓴 뒤에 올릴 곳: 잠금 해제의 답은 나만 보이게, 그 밖에는 채널에 (채널을 모르면 답장에 이어서)
       const more = secret ? (p) => it.followUp({ ...p, flags: MessageFlags.Ephemeral }) : channel ? (p) => channel.send(p) : (p) => it.followUp(p);
@@ -3924,7 +4124,7 @@ async function start() {
     if (closing) return;
     closing = true;
     setStopping(); // 하던 작업을 멈춘 자리에, 같은 채널에서 기다리던 작업이 새로 시작되지 않게
-    setTimeout(() => process.exit(0), 10_000).unref(); // 어떤 경우에도 10초 안에는 끈다
+    setTimeout(() => (flushResets(), process.exit(0)), 10_000).unref(); // 어떤 경우에도 10초 안에는 끈다
     log.info(`종료 신호(${sig}): ${running.size ? `하던 작업 ${running.size}개를 멈추고 ` : ""}봇을 끕니다.`);
     try {
       const stopped = await stopAllRuns();
@@ -3937,9 +4137,13 @@ async function start() {
     } catch (e) {
       log.error("종료 처리 중 오류", e);
     }
+    flushResets();
     process.exit(0);
   };
   for (const sig of shutdownSignals()) process.on(sig, () => shutdown(sig));
+  // 새 첨부가 없어도 보관 시간이 지난 이미지를 지운다
+  cleanupAttachments();
+  setInterval(cleanupAttachments, 3600_000).unref();
   writePidFile();
 
   client.on(Events.Error, (e) => log.error("디스코드 연결 오류", e));
