@@ -92,7 +92,26 @@ jobs:
             fi
           done
           ls -l "$dir"
-          echo "FAKE_BIN_DIR=$(cygpath -w "$dir")" >> "$GITHUB_ENV"
+          win="$(cygpath -w "$dir")"
+          [ -n "$win" ]
+          echo "FAKE_BIN_DIR=$win" >> "$GITHUB_ENV"
+      # 묶은 가짜 Claude가 시험 단계까지 정말 넘어왔는지 본다. 넘어오지 않으면 가짜 Claude를 쓰는 시험이 '만들 수 없음'으로 건너뛰고,
+      # 결과표도 그 건너뜀을 받아 준다(FAKE_BIN_DIR이 없으면 묶어 준 실행인지 알 수 없다). 그래서 여기서 실패로 끝낸다.
+      - name: 윈도우 - 묶은 가짜 Claude가 넘어왔는지 확인
+        if: always() && runner.os == 'Windows' && matrix.node < 25
+        shell: bash
+        run: |
+          if [ -z "${FAKE_BIN_DIR:-}" ]; then
+            echo "::error title=가짜 Claude 없음::FAKE_BIN_DIR이 넘어오지 않았습니다. 가짜 Claude를 쓰는 시험이 건너뛰게 되므로 이 확인을 실패로 끝냅니다."
+            exit 1
+          fi
+          for name in fake-claude fake-claude-script fake-claude-session; do
+            if [ ! -s "$(cygpath -u "$FAKE_BIN_DIR")/$name.exe" ]; then
+              echo "::error title=가짜 Claude 없음::$FAKE_BIN_DIR 에 $name.exe 가 없습니다."
+              exit 1
+            fi
+          done
+          echo "묶은 가짜 Claude 셋이 있습니다: $FAKE_BIN_DIR"
       - name: 리눅스 - systemd 사용자 서비스를 쓸 수 있게 준비 (자동 시작 등록을 실제로 시험하려고)
         if: runner.os == 'Linux'
         run: |

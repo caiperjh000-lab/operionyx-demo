@@ -1789,3 +1789,16 @@ test("도구 실행: 묶음이 실패한 실행에서는 --add를 붙여도 새 
   assert.ok(r.out.includes("새 시험을 등록하지 않았습니다"), r.out);
   assert.equal(readBaseline(dir), before);
 });
+
+test("도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 작업 요약에도 끝난 값을 적고 '문제 없음'이라고 하지 않는다", RUN, () => {
+  // 화면 출력은 앞의 '끝난 값 5' 시험이 확인한다. 여기서는 같은 상황의 작업 요약(GITHUB_STEP_SUMMARY)을 본다
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const preload = path.join(dir, "exit5.cjs");
+  fs.writeFileSync(preload, 'if (process.execArgv.includes("--test")) process.on("exit", () => { process.exitCode = 5; });\n');
+  const summary = path.join(dir, "summary.md");
+  const r = cli(dir, [], { ...preloadOption(preload), GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.code, 5, r.out);
+  const md = fs.readFileSync(summary, "utf8");
+  assert.ok(md.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 5)"), md);
+  assert.equal(md.includes("문제 없음"), false, md);
+});
