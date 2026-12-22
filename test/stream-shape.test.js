@@ -250,3 +250,51 @@ test("채집 도구: 승인 요청은 정해 둔 도구와 명령이 똑같을 �
   assert.ok(fs.existsSync(path.join(dir, "out2", "05-approval.jsonl")), "정리한 출력을 남긴다");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// ── 실제 샘플 (2단계: 이 PC의 실제 Claude Code 2.1.346을 haiku로 불러 모으고, 정리한 것만 사용자 확인 뒤에 넣음) ──
+const REAL = path.join(REPO, "test", "fixtures", "stream", "real");
+const kindOf = (e) => e.type + (e.subtype ? `/${e.subtype}` : "");
+
+test("실제 샘플: test/fixtures/stream/real에 채집한 경우가 모두 있고, 개인 정보와 실제 한도 값이 없으며, 모든 줄에 종류(type)가 있다", async () => {
+  const { LOCAL_CASES } = await import("../tools/capture-stream-sample.mjs");
+  for (const name of LOCAL_CASES) {
+    const lines = fs.readFileSync(path.join(REAL, `${name}.jsonl`), "utf8").split("\n").filter(Boolean);
+    const err = path.join(REAL, `${name}.stderr.txt`);
+    assert.ok(lines.length || (fs.existsSync(err) && fs.readFileSync(err, "utf8").trim()), `${name}: 줄도 오류 출력도 없다`);
+  }
+  for (const f of fs.readdirSync(REAL)) {
+    const text = fs.readFileSync(path.join(REAL, f), "utf8");
+    assert.deepEqual(sampleProblems(text), [], f);
+    if (f.endsWith(".jsonl")) for (const l of text.split("\n").filter(Boolean)) assert.ok(JSON.parse(l).type, `${f}: 종류 없는 줄`);
+  }
+});
+
+test("실제 샘플: 가짜 대본(scenarios)의 모든 줄은 같은 종류의 실제 줄에 있는 칸만, 같은 꼴로 쓴다", () => {
+  const real = new Map();
+  for (const f of fs.readdirSync(REAL).filter((x) => x.endsWith(".jsonl"))) {
+    for (const l of fs.readFileSync(path.join(REAL, f), "utf8").split("\n").filter(Boolean)) {
+      const e = JSON.parse(l);
+      if (!real.has(kindOf(e))) real.set(kindOf(e), new Set());
+      for (const p of shapeOf(e).split("\n")) real.get(kindOf(e)).add(p);
+    }
+  }
+  const dir = path.join(REPO, "test", "fixtures", "stream", "scenarios");
+  const odd = [];
+  for (const f of fs.readdirSync(dir)) {
+    for (const run of JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).runs) {
+      for (const e of run.events || []) {
+        if (!e || typeof e !== "object") continue; // 깨진 줄(글)은 모양 대조에서 뺀다
+        const seen = real.get(kindOf(e));
+        if (!seen) odd.push(`${f}: 실제에 없는 종류 ${kindOf(e)}`);
+        else for (const p of shapeOf(e).split("\n")) if (p && !seen.has(p)) odd.push(`${f}: ${kindOf(e)}의 ${p}`);
+      }
+    }
+  }
+  assert.deepEqual(odd, []);
+});
+
+test("샘플 정리: 출력이 비어 있으면 빈 채로 둔다 (줄바꿈 하나도 붙이지 않는다)", () => {
+  assert.equal(sanitizeLines("", { work: WORK, home: HOME }), "");
+  assert.equal(sanitizeLines("\n\r\n  \n", { work: WORK, home: HOME }), "");
+  assert.equal(sanitizeLines('{"type":"x"}', { work: WORK, home: HOME }), '{"type":"x"}\n', "줄이 있으면 전처럼 끝에 줄바꿈");
+});

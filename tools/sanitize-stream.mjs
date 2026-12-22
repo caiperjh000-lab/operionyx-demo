@@ -135,7 +135,7 @@ export function sanitizeEvent(ev, ctx = newContext()) {
 /** 여러 줄(JSONL)을 한꺼번에 정리한다. JSON이 아닌 줄은 <JSON 아닌 줄 N자>로 남긴다. */
 export function sanitizeLines(text, opts = {}) {
   const ctx = opts.ctx || newContext(opts);
-  return String(text)
+  const out = String(text)
     .split(/\r?\n/)
     .filter((l) => l.trim())
     .map((l) => {
@@ -146,8 +146,8 @@ export function sanitizeLines(text, opts = {}) {
         return isPlaceholder(l.trim()) ? l.trim() : `<JSON 아닌 줄 ${[...l].length}자>`;
       }
       return JSON.stringify(sanitizeEvent(ev, ctx));
-    })
-    .join("\n") + "\n";
+    });
+  return out.length ? out.join("\n") + "\n" : ""; // 빈 출력은 빈 채로
 }
 
 /** 오류 출력(사람이 읽는 글)을 정리한다: 정해진 문구와 같은 줄만 남기고 나머지는 <글 N자> */
