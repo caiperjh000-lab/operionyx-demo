@@ -1,4 +1,6 @@
-# 깃허브가 빌려주는 윈도우 PC와 우분투 PC(그리고 참고용으로 macOS)에서 이 저장소가 실제로 도는지 확인한다.
+# 깃허브가 빌려주는 윈도우 PC와 우분투 PC에서 이 저장소가 실제로 도는지 확인한다.
+# macOS는 참고용으로 따로 손으로 돌린다 (.github/workflows/macos-check.yml). 깃허브가 macOS 가상 머신을 배정하지 못하면
+# 그 작업이 실패로 표시되어(continue-on-error로도 막을 수 없었다) 이 확인 전체가 빨간불이 되기 때문이다.
 # main에 올리거나 PR을 열면 자동으로 돌고, 직접 돌릴 수도 있다 (Actions 탭 → 윈도우·우분투 확인 → Run workflow).
 # 공개 저장소에서는 무료다. 비공개로 바꾸면 무료 사용 시간을 쓰므로(윈도우는 2배로 계산),
 # 자동 실행을 끄려면 아래 on: 에서 push와 pull_request를 지우면 된다.
@@ -32,12 +34,7 @@ jobs:
             node: 22.15.1
           - os: ubuntu-24.04
             node: 22.16.0
-          # macOS는 참고용이다: 처음 돌려 보는 곳이라, 실패해도 전체 확인을 실패로 만들지 않는다 (결과는 그대로 보고 사람이 판단한다).
-          # 깃허브가 빌려주는 macOS 가상 머신에서 도는 것이고, 실제 macOS 기기에서 확인한 것은 아니다.
-          - os: macos-latest
-            node: 24
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 20
     env:
       # 무거운 확인(실제 Claude Code 설치 등)은 한 버전에서만 한다
