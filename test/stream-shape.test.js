@@ -231,7 +231,7 @@ test("채집 도구: 승인 요청은 정해 둔 도구와 명령이 똑같을 �
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "capture-approval-"));
   const ask = (id, command) => ({ emit: { type: "control_request", request_id: id, request: { subtype: "can_use_tool", tool_name: "Bash", input: { command } } } });
   const steps = [
-    { do: [ask("a1", "rm -rf ./x"), { waitControl: "a1" }, ask("a2", "echo one"), { waitControl: "a2" }, ask("a3", "echo two"), { waitControl: "a3" }, { emit: { type: "result", subtype: "success", is_error: false, result: "끝", session_id: "s", num_turns: 1, usage: {} } }] },
+    { do: [ask("a1", "rm -rf ./x"), { waitControl: "a1" }, ask("a2", "mkdir one"), { waitControl: "a2" }, ask("a3", "mkdir two"), { waitControl: "a3" }, { emit: { type: "result", subtype: "success", is_error: false, result: "끝", session_id: "s", num_turns: 1, usage: {} } }] },
   ];
   fs.writeFileSync(path.join(dir, "steps.json"), JSON.stringify(steps));
   const env = { CLAUDE_BIN: FAKE, FAKE_STEPS: path.join(dir, "steps.json"), FAKE_CALLS: path.join(dir, "calls.jsonl"), FAKE_LINES: path.join(dir, "lines.jsonl") };
@@ -241,7 +241,7 @@ test("채집 도구: 승인 요청은 정해 둔 도구와 명령이 똑같을 �
   assert.deepEqual(answers.map((a) => [a.request_id, a.response.behavior]), [["a1", "deny"], ["a2", "deny"], ["a3", "deny"]], "정해 둔 첫 답(허용)은 '똑같은 첫 요청'에만 쓴다");
   fs.writeFileSync(env.FAKE_CALLS, "");
   fs.rmSync(env.FAKE_LINES);
-  fs.writeFileSync(env.FAKE_STEPS, JSON.stringify([{ do: [ask("b1", "echo one"), { waitControl: "b1" }, ask("b2", "echo two"), { waitControl: "b2" }, steps[0].do.at(-1)] }]));
+  fs.writeFileSync(env.FAKE_STEPS, JSON.stringify([{ do: [ask("b1", "mkdir one"), { waitControl: "b1" }, ask("b2", "mkdir two"), { waitControl: "b2" }, steps[0].do.at(-1)] }]));
   fs.rmSync(env.FAKE_CALLS);
   const r2 = tool(["05-approval", "--out", path.join(dir, "out2")], env);
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
@@ -249,4 +249,67 @@ test("채집 도구: 승인 요청은 정해 둔 도구와 명령이 똑같을 �
   assert.deepEqual(answers2.map((a) => [a.request_id, a.response.behavior]), [["b1", "allow"], ["b2", "deny"]]);
   assert.ok(fs.existsSync(path.join(dir, "out2", "05-approval.jsonl")), "정리한 출력을 남긴다");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ── 실제 샘플 (2단계: 이 PC의 실제 Claude Code 2.1.346을 haiku로 불러 모으고, 정리한 것만 사용자 확인 뒤에 넣음) ──
+const REAL = path.join(REPO, "test", "fixtures", "stream", "real");
+const kindOf = (e) => e.type + (e.subtype ? `/${e.subtype}` : "");
+
+test("실제 샘플: test/fixtures/stream/real에 채집한 경우가 모두 있고, 개인 정보와 실제 한도 값이 없으며, 모든 줄에 종류(type)가 있다", async () => {
+  const { LOCAL_CASES } = await import("../tools/capture-stream-sample.mjs");
+  for (const name of LOCAL_CASES) {
+    const lines = fs.readFileSync(path.join(REAL, `${name}.jsonl`), "utf8").split("\n").filter(Boolean);
+    const err = path.join(REAL, `${name}.stderr.txt`);
+    assert.ok(lines.length || (fs.existsSync(err) && fs.readFileSync(err, "utf8").trim()), `${name}: 줄도 오류 출력도 없다`);
+  }
+  for (const f of fs.readdirSync(REAL)) {
+    const text = fs.readFileSync(path.join(REAL, f), "utf8");
+    assert.deepEqual(sampleProblems(text), [], f);
+    if (f.endsWith(".jsonl")) for (const l of text.split("\n").filter(Boolean)) assert.ok(JSON.parse(l).type, `${f}: 종류 없는 줄`);
+  }
+});
+
+test("실제 샘플: 가짜 대본(scenarios)의 모든 줄은 같은 종류의 실제 줄에 있는 칸만, 같은 꼴로 쓴다", () => {
+  const real = new Map();
+  for (const f of fs.readdirSync(REAL).filter((x) => x.endsWith(".jsonl"))) {
+    for (const l of fs.readFileSync(path.join(REAL, f), "utf8").split("\n").filter(Boolean)) {
+      const e = JSON.parse(l);
+      if (!real.has(kindOf(e))) real.set(kindOf(e), new Set());
+      for (const p of shapeOf(e).split("\n")) real.get(kindOf(e)).add(p);
+    }
+  }
+  const dir = path.join(REPO, "test", "fixtures", "stream", "scenarios");
+  const odd = [];
+  for (const f of fs.readdirSync(dir)) {
+    for (const run of JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).runs) {
+      for (const e of run.events || []) {
+        if (!e || typeof e !== "object") continue; // 깨진 줄(글)은 모양 대조에서 뺀다
+        const seen = real.get(kindOf(e));
+        if (!seen) odd.push(`${f}: 실제에 없는 종류 ${kindOf(e)}`);
+        else for (const p of shapeOf(e).split("\n")) if (p && !seen.has(p)) odd.push(`${f}: ${kindOf(e)}의 ${p}`);
+      }
+    }
+  }
+  assert.deepEqual(odd, []);
+});
+
+test("샘플 정리: 출력이 비어 있으면 빈 채로 둔다 (줄바꿈 하나도 붙이지 않는다)", () => {
+  assert.equal(sanitizeLines("", { work: WORK, home: HOME }), "");
+  assert.equal(sanitizeLines("\n\r\n  \n", { work: WORK, home: HOME }), "");
+  assert.equal(sanitizeLines('{"type":"x"}', { work: WORK, home: HOME }), '{"type":"x"}\n', "줄이 있으면 전처럼 끝에 줄바꿈");
+});
+
+test("샘플 정리: 칸 이름 자리에 있는 도구 호출 번호도 같은 자리 표시로 바꾸고, 검사는 그런 번호 모양을 찾는다", () => {
+  const id = "toolu_01ABCDEFGHijklmnop1234";
+  const use = { type: "assistant", message: { id: "msg_x", type: "message", role: "assistant", content: [{ type: "tool_use", id, name: "Read", input: { file_path: join(WORK, "a.txt") } }] }, session_id: SID };
+  const wire = { type: "assistant", message: { role: "assistant", content: [] }, wire_tool_inputs: { [id]: { file_path: join(WORK, "a.txt") } }, session_id: SID };
+  const out = sanitizeLines([use, wire].map((e) => JSON.stringify(e)).join("\n"), { work: WORK, home: HOME });
+  assert.ok(!out.includes("toolu_01"), out);
+  const [u, w] = events(out);
+  assert.deepEqual(Object.keys(w.wire_tool_inputs), [u.message.content[0].id], "칸 이름의 번호도 값 자리의 번호와 같은 자리 표시");
+  assert.ok(privacyProblems(JSON.stringify(wire), WHO).some((p) => /번호 모양/.test(p)), "정리하지 않은 번호는 검사에서 찾는다");
+  assert.ok(!privacyProblems(out, WHO).some((p) => /번호 모양/.test(p)), "정리한 것에는 없다");
+  const usage = sanitizeLines(JSON.stringify({ type: "result", modelUsage: { [id]: { inputTokens: 1 }, "claude-haiku-5-5": { inputTokens: 2 } } }), { work: WORK, home: HOME });
+  assert.ok(!usage.includes("toolu_01"), `모델별 사용량의 칸 이름 자리도: ${usage}`);
+  assert.ok(usage.includes('"claude-haiku-5-5"'), "모델 이름은 그대로");
 });

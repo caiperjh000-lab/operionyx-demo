@@ -1,5 +1,5 @@
 {
-  "about": "결과 줄의 usage에 호출별 값(iterations)이 있음 (문맥 크기를 여기서 구한다)",
+  "about": "결과 줄의 usage에 호출별 값(iterations)이 있음 (문맥 크기를 여기서 구한다). 실제 출력은 원소 1개(마지막 호출)지만, 봇이 마지막 원소를 쓰는지 시험하려고 일부러 2개로 만든 합성 자료",
   "runs": [
     {
       "events": [
@@ -52,7 +52,7 @@
                   "ephemeral_1h_input_tokens": 0
                 },
                 "output_tokens": 4,
-                "service_tier": "standard"
+                "type": "message"
               },
               {
                 "input_tokens": 20,
@@ -63,7 +63,7 @@
                   "ephemeral_1h_input_tokens": 0
                 },
                 "output_tokens": 6,
-                "service_tier": "standard"
+                "type": "message"
               }
             ]
           },
