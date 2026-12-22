@@ -39,6 +39,9 @@ const PLACEHOLDER = /^<(글 \d+자|이름 \d+자|JSON 아닌 줄 \d+자|목록 \
 const SEGMENT = /^([\w.-]{1,60}|<이름 \d+자>)$/; // 경로 자리 표시 뒤에 남겨도 되는 이름 한 칸
 const isPlaceholder = (s) => PLACEHOLDER.test(s) || (/^<(WORK|HOME)>(\/|$)/.test(s) && s.split("/").slice(1).every((x) => SEGMENT.test(x)));
 const KEY = /^[A-Za-z_][\w-]{0,60}$/; // 그대로 두는 칸 이름 (그 밖의 칸 이름은 <칸-n>)
+// Claude API가 붙이는 번호 모양 (toolu_… 등). 칸 이름 자리에 와도 번호로 보고 자리 표시로 바꾼다
+const API_ID = /^(toolu|srvtoolu|msg|req|call)_[A-Za-z0-9]{8,}$/;
+const API_ID_IN_TEXT = /\b(toolu|srvtoolu|msg|req|call)_[A-Za-z0-9]{8,}/;
 
 /** 정리하는 데 쓰는 상태: 번호를 같은 자리 표시로 바꾸기 위해 실행 하나(또는 이어지는 실행들) 동안 함께 쓴다. */
 export function newContext({ work = "", home = os.homedir() } = {}) {
@@ -86,7 +89,7 @@ function cleanText(ctx, s) {
 function typeHolder(v) {
   if (v === null) return null;
   if (Array.isArray(v)) return v.map(typeHolder);
-  if (typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x], i) => [KEY.test(k) || isPlaceholder(k) ? k : `<칸-${i + 1}>`, typeHolder(x)]));
+  if (typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x], i) => [(KEY.test(k) && !API_ID.test(k)) || isPlaceholder(k) ? k : `<칸-${i + 1}>`, typeHolder(x)]));
   if (typeof v === "string" && isPlaceholder(v)) return v;
   return `<${typeof v}>`;
 }
@@ -100,7 +103,8 @@ function clean(ctx, v, key, parent) {
   if (typeof v === "object") {
     const out = {};
     for (const [i, [k, x]] of Object.entries(v).entries()) {
-      if (key === "modelUsage") out[cleanModelKey(k)] = clean(ctx, x, "", v);
+      if (API_ID.test(k)) out[mark(ctx, "ID", k)] = clean(ctx, x, "", v); // 번호가 칸 이름인 경우 (wire_tool_inputs 등, modelUsage 칸보다 먼저)
+      else if (key === "modelUsage") out[cleanModelKey(k)] = clean(ctx, x, "", v);
       else out[KEY.test(k) || isPlaceholder(k) ? k : `<칸-${i + 1}>`] = clean(ctx, x, k, v);
     }
     return out;
@@ -125,7 +129,7 @@ export function sanitizeEvent(ev, ctx = newContext()) {
       if (k === "type") out[k] = x;
       else if (k === "session_id") out[k] = mark(ctx, "SESSION", String(x));
       else if (k === "uuid") out[k] = mark(ctx, "ID", String(x));
-      else out[KEY.test(k) || isPlaceholder(k) ? k : `<칸-${i + 1}>`] = typeHolder(x);
+      else out[(KEY.test(k) && !API_ID.test(k)) || isPlaceholder(k) ? k : `<칸-${i + 1}>`] = typeHolder(x);
     }
     return out;
   }
@@ -171,6 +175,7 @@ export function privacyProblems(text, { user = os.userInfo().username, home = os
   if (/sk-ant-[A-Za-z0-9_-]{8,}/.test(t)) out.push("API 키 모양의 글이 들어 있음");
   if (/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}/.test(t)) out.push("토큰 모양의 글이 들어 있음");
   if (/[A-Za-z0-9+/_-]{40,}/.test(t)) out.push("40자 넘게 이어진 비밀값 모양의 글이 들어 있음");
+  if (API_ID_IN_TEXT.test(t)) out.push("Claude API 번호 모양의 글이 들어 있음 (toolu_… 등)");
   if (/[A-Za-z]:(\\\\|\\|\/)Users(\\\\|\\|\/)[^\\/"\s<]+/i.test(t) || /\/(home|Users)\/[^/"\s<]+/.test(t)) out.push("사용자 폴더 경로가 들어 있음");
   return out;
 }

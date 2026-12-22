@@ -298,3 +298,18 @@ test("샘플 정리: 출력이 비어 있으면 빈 채로 둔다 (줄바꿈 하
   assert.equal(sanitizeLines("\n\r\n  \n", { work: WORK, home: HOME }), "");
   assert.equal(sanitizeLines('{"type":"x"}', { work: WORK, home: HOME }), '{"type":"x"}\n', "줄이 있으면 전처럼 끝에 줄바꿈");
 });
+
+test("샘플 정리: 칸 이름 자리에 있는 도구 호출 번호도 같은 자리 표시로 바꾸고, 검사는 그런 번호 모양을 찾는다", () => {
+  const id = "toolu_01ABCDEFGHijklmnop1234";
+  const use = { type: "assistant", message: { id: "msg_x", type: "message", role: "assistant", content: [{ type: "tool_use", id, name: "Read", input: { file_path: join(WORK, "a.txt") } }] }, session_id: SID };
+  const wire = { type: "assistant", message: { role: "assistant", content: [] }, wire_tool_inputs: { [id]: { file_path: join(WORK, "a.txt") } }, session_id: SID };
+  const out = sanitizeLines([use, wire].map((e) => JSON.stringify(e)).join("\n"), { work: WORK, home: HOME });
+  assert.ok(!out.includes("toolu_01"), out);
+  const [u, w] = events(out);
+  assert.deepEqual(Object.keys(w.wire_tool_inputs), [u.message.content[0].id], "칸 이름의 번호도 값 자리의 번호와 같은 자리 표시");
+  assert.ok(privacyProblems(JSON.stringify(wire), WHO).some((p) => /번호 모양/.test(p)), "정리하지 않은 번호는 검사에서 찾는다");
+  assert.ok(!privacyProblems(out, WHO).some((p) => /번호 모양/.test(p)), "정리한 것에는 없다");
+  const usage = sanitizeLines(JSON.stringify({ type: "result", modelUsage: { [id]: { inputTokens: 1 }, "claude-haiku-5-5": { inputTokens: 2 } } }), { work: WORK, home: HOME });
+  assert.ok(!usage.includes("toolu_01"), `모델별 사용량의 칸 이름 자리도: ${usage}`);
+  assert.ok(usage.includes('"claude-haiku-5-5"'), "모델 이름은 그대로");
+});
