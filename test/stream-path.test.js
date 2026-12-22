@@ -440,3 +440,12 @@ test("대본 자료: test/fixtures/stream/scenarios의 사용량 경우를 모�
     if (runs.length > 1) assert.equal(c.args().at(-1).argv.includes("--resume"), true, `${f}: 다음 요청은 대화를 이어 간다`);
   }
 });
+
+// 09 대본은 일부러 호출별 값을 2개 넣었다. 마지막 원소: 20 + 200 + 0 = 220 (첫 원소면 170, 합계 ÷ 턴 수면 195).
+test("대본 자료: 호출별 사용량(iterations)이 여럿이면 마지막 호출의 입력량을 지금 대화 크기로 저장한다", { skip }, async () => {
+  const { runs } = JSON.parse(fs.readFileSync(new URL("./fixtures/stream/scenarios/09-iterations.json", import.meta.url), "utf8"));
+  const c = channel(runs[0].events.map((e) => ({ emit: e })));
+  await c.say("일해 주세요");
+  assert.ok(c.posted().includes(runs[0].expect), c.posted());
+  assert.equal(bot.sessions[c.cid]?.last_ctx, 220);
+});
