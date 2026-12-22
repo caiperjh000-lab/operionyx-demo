@@ -547,7 +547,12 @@
       "tests": [
         "test/check-tests.test.js › 가짜 Claude: 묶어 둔 폴더(FAKE_BIN_DIR)를 주면 그 안의 실행 파일을 쓰고, 없으면 직접 묶지 않으며, 윈도우가 아니면 폴더를 보지 않는다",
         "test/check-tests.test.js › 비교: 가짜 Claude를 묶어 준 실행에서는 '가짜 Claude를 만들 수 없음' 사유로 건너뛸 수 없다",
-        "test/check-tests.test.js › 도구 실행: FAKE_BIN_DIR을 받은 실행에서는 '가짜 Claude를 만들 수 없음' 사유의 건너뜀이 실패가 된다"
+        "test/check-tests.test.js › 도구 실행: FAKE_BIN_DIR을 받은 실행에서는 '가짜 Claude를 만들 수 없음' 사유의 건너뜀이 실패가 된다",
+        "test/check-tests.test.js › 결과 분류: 실패한 묶음(suite)을 실패 종류와 함께 따로 모은다 (통과·건너뜀·할 일 묶음은 넣지 않는다)",
+        "test/check-tests.test.js › 비교: 안쪽 시험이 모두 통과했는데 묶음이 실패했으면 문제다 (시험 프로그램이 0으로 끝났어도)",
+        "test/check-tests.test.js › 비교: 안쪽 시험이 실패해서 따라 실패한 묶음은 한 번 더 적지 않지만, 다른 묶음의 따로 난 실패는 적는다",
+        "test/check-tests.test.js › 도구 실행: 안쪽 묶음의 뒷정리 실패와 다른 묶음 안 시험의 실패가 함께 있으면, 원인마다 한 번씩 적고(따라 실패한 바깥 묶음은 적지 않음) 결과표와 작업 요약 모두 1로 끝난다",
+        "test/check-tests.test.js › 도구 실행: 묶음이 실패한 실행에서는 --add를 붙여도 새 시험을 기준선에 등록하지 않는다"
       ]
     }
   ],

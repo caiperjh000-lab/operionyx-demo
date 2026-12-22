@@ -52,11 +52,14 @@ function fileEntryPath(ev, root) {
 // 시험의 이름표(id)는 "파일 › 시험 이름"이다. 안쪽 시험은 바깥 이름을 앞에 붙이고, 한 파일에 같은 이름이 또 나오면 " #2"를 붙인다.
 // 묶음(suite)은 시험으로 세지 않는다 (Node.js가 세는 방식과 같다). 다만 통째로 건너뛰었거나 '할 일'로 표시한 묶음은
 // suites에 따로 모은다: 그런 묶음 안의 시험은 하나도 보고되지 않기 때문이다.
+// 실패한 묶음도 suiteFailures에 따로 모은다 (실패 종류와 함께). 묶음의 준비·뒷정리가 실패해도 node --test가 0으로 끝나는
+// Node.js 버전이 있어서(Node.js 22 등, nodejs/node#62282), 끝난 값에만 기대면 그 실패를 놓친다.
 export function classify(events, root) {
   const stacks = new Map(); // 파일 → 지금 열려 있는 이름들 (깊이 순)
   const seen = new Map(); // 이름표 → 나온 횟수
   const tests = [];
   const suites = [];
+  const suiteFailures = [];
   const node = {};
   for (const ev of events) {
     if (!isObject(ev)) continue;
@@ -82,6 +85,7 @@ export function classify(events, root) {
     const base = [file, ...(entry ? [FILE_ENTRY] : names)].join(SEP);
     if (ev.kind === "suite") {
       if (isSet(ev.skip) || isSet(ev.todo)) suites.push({ id: base, skip: isSet(ev.skip), todo: isSet(ev.todo) });
+      else if (ev.e === "fail") suiteFailures.push({ id: base, failure: ev.failure });
       continue;
     }
     const n = (seen.get(base) ?? 0) + 1;
@@ -99,6 +103,7 @@ export function classify(events, root) {
   return {
     tests,
     suites,
+    suiteFailures,
     counts: { tests: tests.length, pass: count("pass"), fail: count("fail"), skip: count("skip"), todo: count("todo") },
     node: Object.keys(node).length ? node : null,
   };
@@ -133,6 +138,7 @@ export function compare(result, baseline, where) {
   const p = {
     missing: [],
     failed: [],
+    suiteFailed: [],
     todo: [],
     expectFailure: [],
     suiteSkipped: [],
@@ -188,6 +194,16 @@ export function compare(result, baseline, where) {
     }
   }
   for (const s of result.suites ?? []) p.suiteSkipped.push(s.id);
+  // 실패한 묶음. 안쪽 시험이나 안쪽 묶음이 실패해서 따라 실패한 것(subtestsFailed)은, 그 안쪽 실패가 따로 적히므로 한 번 더 적지 않는다.
+  // 따라 실패했다는데 실패한 안쪽이 보이지 않거나, 실패 종류를 모르면 적는다 (놓치지 않게).
+  const suiteFailures = result.suiteFailures ?? [];
+  const inside = (id, parent) => id.startsWith(parent + SEP);
+  for (const s of suiteFailures) {
+    const followed =
+      s.failure === "subtestsFailed" &&
+      (result.tests.some((t) => t.status === "fail" && inside(t.id, s.id)) || suiteFailures.some((o) => o !== s && inside(o.id, s.id)));
+    if (!followed) p.suiteFailed.push(s.id);
+  }
   // 이 운영체제에서 건너뛴다고 적힌 시험이 실제로는 돌았는가
   for (const id of new Set(idsOf(own(skips, platform)))) {
     const t = byId.get(id);
@@ -424,6 +440,7 @@ function summarize({ result, baseline, problems, baseProblems = [], runProblems 
   const issues = [
     ...problems.missing.map((id) => `없어짐: ${id}`),
     ...problems.failed.map((id) => `실패: ${id}`),
+    ...problems.suiteFailed.map((id) => `묶음(describe) 실패: ${id}`),
     ...problems.todo.map((id) => `'할 일(todo)' 표시: ${id}`),
     ...problems.expectFailure.map((id) => `'실패 예상(expectFailure)' 표시: ${id}`),
     ...problems.suiteSkipped.map((id) => `묶음(describe)을 통째로 건너뛰거나 '할 일'로 표시함: ${id}`),
@@ -449,6 +466,7 @@ function summarize({ result, baseline, problems, baseProblems = [], runProblems 
     }
   }
   if (problems.conditionFalse.length) hints.push("환경 사유는 정말 그런 환경일 때만 통합니다 (예: 'git이 없음'은 git이 없는 개인 PC에서만). 자동 확인에서는 시험이 모두 돌아야 합니다.");
+  if (problems.suiteFailed.length) hints.push("묶음의 준비·뒷정리(before·after 등)에서 오류가 났습니다. 위쪽 출력에서 그 묶음의 ✖ 표시와 오류를 확인하세요 (안쪽 시험은 통과로 보일 수 있습니다).");
   if (problems.suiteSkipped.length) hints.push("묶음을 건너뛰면 그 안의 시험이 하나도 보고되지 않습니다. 묶음이 아니라 시험마다 사유를 적어 건너뛰세요.");
   if (problems.emptyFile.length) hints.push("test 폴더 안의 .js 파일은 모두 시험 파일로 실행됩니다. 도우미 파일은 test 폴더 밖에 두고, 시험 파일이 중간에 스스로 끝나지(process.exit) 않게 해 주세요.");
   if (problems.expectFailure.length) hints.push("'실패 예상' 표시가 붙은 시험은 실패해도 통과로 보고됩니다. 표시를 떼고 시험이 실제로 통과하게 해 주세요.");
