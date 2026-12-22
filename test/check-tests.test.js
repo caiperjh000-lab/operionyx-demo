@@ -751,6 +751,7 @@ function cli(dir, args = [], env = {}) {
   delete e.GITHUB_STEP_SUMMARY;
   delete e.CHECK_TESTS_BASE;
   delete e.CI;
+  delete e.FAKE_BIN_DIR;
   const r = spawnSync(process.execPath, [CLI, "--root", dir, ...args], { encoding: "utf8", env: { ...e, ...env }, windowsHide: true, timeout: 120_000 });
   return { code: r.status, out: `${r.stdout || ""}${r.stderr || ""}` };
 }
@@ -993,7 +994,7 @@ test("도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 시
 });
 
 test("도구 실행: 시험 묶음의 뒷정리가 실패해서 시험 프로그램이 실패로 끝나면, 결과표도 '문제 없음'이라고 하지 않는다", RUN, () => {
-  // 묶음(describe)의 뒷정리(after)에서 오류가 나면: 안의 시험은 통과로 보고되지만 묶음이 실패해서 node --test는 1로 끝난다.
+  // 묶음(describe)의 뒷정리(after)에서 오류가 나면: 안의 시험은 통과로 보고되지만 묶음이 실패한다. node --test는 1로 끝난다 (Node.js 22처럼 0으로 끝나는 버전도 있다).
   // 묶음은 시험으로 세지 않으므로, 끝난 값을 결과표에 적지 않으면 '실패 0 · 문제 없음'이라고 나온 채 1로 끝나게 된다.
   const hook = ['const { describe, it, after } = require("node:test");', 'describe("묶음", () => {', '  after(() => { throw new Error("뒷정리에서 난 오류"); });', '  it("안쪽", () => {});', "});", ""].join("\n");
   const baseline = { ...fixtureBaseline(), tests: ["test/h.test.js › 묶음 › 안쪽"], skips: {} };
@@ -1002,10 +1003,10 @@ test("도구 실행: 시험 묶음의 뒷정리가 실패해서 시험 프로그
   const r = cli(dir, [], { GITHUB_STEP_SUMMARY: summary });
   assert.equal(r.code, 1, r.out);
   assert.equal(r.out.includes("문제 없음"), false, r.out);
-  assert.ok(r.out.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 1)"), r.out);
+  assert.ok(r.out.includes("묶음(describe) 실패: test/h.test.js › 묶음"), r.out);
   const md = fs.readFileSync(summary, "utf8");
   assert.equal(md.includes("문제 없음"), false, "작업 요약에도 '문제 없음'이라고 적지 않는다");
-  assert.ok(md.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 1)"), md);
+  assert.ok(md.includes("묶음(describe) 실패: test/h.test.js › 묶음"), md);
 });
 
 test("도구 실행: 시험 결과 기록을 읽을 수 없으면, 시험 프로그램이 0으로 끝났어도 통과시키지 않는다", RUN, () => {
@@ -1651,4 +1652,153 @@ test("도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘
   const r = cli(dir, ["--baseline", path.join(dir, "TEST", "Baseline.json"), "--base", "HEAD"]);
   assert.equal(r.code, 1, r.out);
   assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+});
+
+// ── 묶어 둔 가짜 Claude (0-5) ─────────────────────────
+// 윈도우의 Node.js 25.5 미만에서는 시험이 가짜 Claude를 스스로 묶지 못한다. 자동 확인이 미리 묶어 FAKE_BIN_DIR로 넘기면,
+// 가짜 Claude를 쓰는 시험이 모두 그것을 쓰고, 그 실행에서는 '만들 수 없음' 사유로 건너뛸 수 없다 (묶었는데 안 돈 것을 숨기지 않게).
+import { fakeClaudeBin } from "../tools/fake-bin.mjs";
+
+test("가짜 Claude: 묶어 둔 폴더(FAKE_BIN_DIR)를 주면 그 안의 실행 파일을 쓰고, 없으면 직접 묶지 않으며, 윈도우가 아니면 폴더를 보지 않는다", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fake-bins-")));
+  made.push(dir);
+  for (const name of ["fake-claude", "fake-claude-script"]) fs.writeFileSync(path.join(dir, `${name}.exe`), "");
+  const win = { env: { FAKE_BIN_DIR: dir }, platform: "win32" };
+  assert.equal(fakeClaudeBin("fake-claude.cjs", win), path.join(dir, "fake-claude.exe"));
+  assert.equal(fakeClaudeBin(undefined, win), path.join(dir, "fake-claude-script.exe"), "이름을 주지 않으면 대본용");
+  assert.equal(fakeClaudeBin("fake-claude-session.cjs", win), null, "묶은 폴더에 없으면 null (부르는 쪽이 건너뛰고, 결과표가 그 건너뜀을 받아 주지 않는다)");
+  const elsewhere = fakeClaudeBin("fake-claude-session.cjs", { env: { FAKE_BIN_DIR: dir }, platform: "linux" });
+  assert.ok(elsewhere && !elsewhere.startsWith(dir) && elsewhere.endsWith("fake-claude-session.cjs"), String(elsewhere));
+  const plain = fakeClaudeBin("fake-claude-session.cjs", { env: {}, platform: "linux" });
+  assert.equal(plain, elsewhere, "폴더를 주지 않으면 지금처럼 스크립트를 그대로 쓴다");
+});
+
+const FAKE_REASON = "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)";
+test("비교: 가짜 Claude를 묶어 준 실행에서는 '가짜 Claude를 만들 수 없음' 사유로 건너뛸 수 없다", () => {
+  const b = BASE();
+  b.reasons[FAKE_REASON] = { on: [], when: "windows-node-below-25.5", why: "시험용으로 만든 사유" };
+  b.skips.env[FAKE_REASON] = [A + "하나"];
+  const run = { ...WIN, [A + "하나"]: ["skip", FAKE_REASON] };
+  const old = W("win32", { node: "v20.20.2", ci: true });
+  assert.equal(countProblems(problemsOf(run, old, b)), 0, "묶어 주지 않았으면 지금처럼 통한다");
+  assert.deepEqual(problemsOf(run, old, b).envSkipped, [{ id: A + "하나", reason: FAKE_REASON }]);
+  assert.deepEqual(problemsOf(run, { ...old, fakeBins: true }, b).conditionFalse, [{ id: A + "하나", reason: FAKE_REASON }]);
+});
+
+test("도구 실행: FAKE_BIN_DIR을 받은 실행에서는 '가짜 Claude를 만들 수 없음' 사유의 건너뜀이 실패가 된다", RUN, () => {
+  const baseline = fixtureBaseline(["가짜가 필요한 시험"]);
+  baseline.reasons["가짜 없음"] = { on: [], when: "windows-node-below-25.5", why: "시험용으로 만든 사유" };
+  baseline.skips.env["가짜 없음"] = ["test/a.test.js › 가짜가 필요한 시험"];
+  const body = FIXTURE + 'test("가짜가 필요한 시험", { skip: "가짜 없음" }, () => {});\n';
+  const dir = project({ "test/a.test.js": body, "test/baseline.json": baseline });
+  const refused = (r) => r.out.includes("이 환경에서는 통하지 않는 사유로 건너뜀: test/a.test.js › 가짜가 필요한 시험 (사유: 가짜 없음)");
+  // 넘겨주지 않았으면: 윈도우의 Node.js 25.5 미만에서만 통한다 (자동 확인의 윈도우 Node.js 20 · 22 · 24에서 둘의 차이가 실제로 확인된다)
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  const cannotBuildFake = process.platform === "win32" && (major < 25 || (major === 25 && minor < 5));
+  const plain = cli(dir);
+  assert.equal(refused(plain), !cannotBuildFake, plain.out);
+  assert.equal(plain.code, cannotBuildFake ? 0 : 1, plain.out);
+  // 넘겨줬으면: 어디서든 통하지 않는다
+  const r = cli(dir, [], { FAKE_BIN_DIR: dir });
+  assert.equal(r.code, 1, r.out);
+  assert.ok(refused(r), r.out);
+});
+
+// ── 묶음(describe)의 실패 (0-5) ───────────────────────
+// Node.js 22처럼 묶음의 준비·뒷정리(before·after)가 실패해도 node --test가 0으로 끝나는 버전이 있다 (Node.js에서 고친 문제: nodejs/node#62282).
+// 끝난 값에만 기대면 결과표가 '문제 없음'이라고 하므로, 실패한 묶음을 결과에서 직접 찾아 문제로 적는다.
+// 안쪽 시험이 실패해서 따라 실패한 묶음은 그 시험이 이미 실패로 적히므로 한 번 더 적지 않는다.
+test("결과 분류: 실패한 묶음(suite)을 실패 종류와 함께 따로 모은다 (통과·건너뜀·할 일 묶음은 넣지 않는다)", () => {
+  const f = F("a.test.js");
+  const r = classify(
+    [
+      ev("start", f, "뒷정리 실패"),
+      ev("start", f, "안쪽", { nesting: 1 }),
+      ev("pass", f, "안쪽", { nesting: 1, kind: "test" }),
+      ev("fail", f, "뒷정리 실패", { kind: "suite", failure: "hookFailed" }),
+      ev("start", f, "멀쩡함"),
+      ev("pass", f, "멀쩡함", { kind: "suite" }),
+      ev("fail", f, "건너뛴 묶음", { kind: "suite", skip: "사유" }),
+    ],
+    ROOT,
+  );
+  assert.deepEqual(r.suiteFailures, [{ id: "test/a.test.js › 뒷정리 실패", failure: "hookFailed" }]);
+  assert.deepEqual(r.counts, { tests: 1, pass: 1, fail: 0, skip: 0, todo: 0 }, "묶음은 여전히 시험으로 세지 않는다");
+});
+
+const SUITE = "test/a.test.js › 묶음";
+const withSuites = (statuses, suiteFailures) => ({ ...result(statuses), suiteFailures });
+test("비교: 안쪽 시험이 모두 통과했는데 묶음이 실패했으면 문제다 (시험 프로그램이 0으로 끝났어도)", () => {
+  const p = compare(withSuites(WIN, [{ id: SUITE, failure: "hookFailed" }]), BASE(), W("win32"));
+  assert.deepEqual(p.suiteFailed, [SUITE]);
+  assert.equal(countProblems(p), 1);
+  const text = formatReport({ result: result(WIN), baseline: BASE(), problems: p, baseProblems: [], platform: "win32", node: "v22.23.5" });
+  assert.ok(text.includes(`묶음(describe) 실패: ${SUITE}`), text);
+  assert.equal(text.includes("문제 없음"), false, text);
+});
+
+test("비교: 안쪽 시험이 실패해서 따라 실패한 묶음은 한 번 더 적지 않지만, 다른 묶음의 따로 난 실패는 적는다", () => {
+  const b = BASE();
+  b.tests.push(`${SUITE} › 안쪽`);
+  const run = { ...WIN, [`${SUITE} › 안쪽`]: "fail" };
+  const cascade = { id: SUITE, failure: "subtestsFailed" };
+  const p = compare(withSuites(run, [cascade]), b, W("win32"));
+  assert.deepEqual(p.failed, [`${SUITE} › 안쪽`]);
+  assert.deepEqual(p.suiteFailed, [], "같은 원인을 두 번 적지 않는다");
+  const other = { id: "test/a.test.js › 다른 묶음", failure: "hookFailed" };
+  assert.deepEqual(compare(withSuites(run, [cascade, other]), b, W("win32")).suiteFailed, [other.id]);
+  // 안쪽 묶음이 실패해서 따라 실패한 바깥 묶음도 한 번만 (안쪽 묶음만) 적는다
+  const inner = { id: `${SUITE} › 안쪽 묶음`, failure: "hookFailed" };
+  assert.deepEqual(compare(withSuites(WIN, [inner, cascade]), BASE(), W("win32")).suiteFailed, [inner.id]);
+  // '안쪽이 실패해서'라고 하는데 실패한 안쪽이 보이지 않으면, 놓치지 않게 적는다. 실패 종류를 모르면 적는다
+  assert.deepEqual(compare(withSuites(WIN, [cascade]), BASE(), W("win32")).suiteFailed, [SUITE]);
+  assert.deepEqual(compare(withSuites(WIN, [{ id: SUITE }]), BASE(), W("win32")).suiteFailed, [SUITE]);
+});
+
+const HOOK_FAIL = ['const { describe, it, after } = require("node:test");', 'describe("묶음", () => {', '  after(() => { throw new Error("뒷정리에서 난 오류"); });', '  it("안쪽", () => {});', "});", ""].join("\n");
+test("도구 실행: 안쪽 묶음의 뒷정리 실패와 다른 묶음 안 시험의 실패가 함께 있으면, 원인마다 한 번씩 적고(따라 실패한 바깥 묶음은 적지 않음) 결과표와 작업 요약 모두 1로 끝난다", RUN, () => {
+  // 실제 Node.js가 보내는 실패 종류(hookFailed · subtestsFailed)로 확인한다 (위 비교 시험은 사건을 손으로 만든 것)
+  const body = [
+    'const { describe, it, after } = require("node:test");',
+    'describe("바깥", () => { describe("안쪽 묶음", () => { after(() => { throw new Error("뒷정리에서 난 오류"); }); it("가", () => {}); }); });',
+    'describe("다른 묶음", () => { it("나", () => { throw new Error("시험 실패"); }); });',
+    "",
+  ].join("\n");
+  const baseline = { ...fixtureBaseline(), tests: ["test/h.test.js › 바깥 › 안쪽 묶음 › 가", "test/h.test.js › 다른 묶음 › 나"], skips: {} };
+  const dir = project({ "test/h.test.js": body, "test/baseline.json": baseline });
+  const summary = path.join(dir, "summary.md");
+  const r = cli(dir, [], { GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.code, 1, r.out);
+  const md = fs.readFileSync(summary, "utf8");
+  for (const out of [r.out, md]) {
+    const lines = out.split(/\r?\n/);
+    const said = (text) => lines.filter((l) => l.includes(text)).length;
+    assert.equal(said("묶음(describe) 실패: test/h.test.js › 바깥 › 안쪽 묶음"), 1, out);
+    assert.equal(said("실패: test/h.test.js › 다른 묶음 › 나"), 1, out);
+    assert.equal(lines.some((l) => /묶음\(describe\) 실패: test\/h\.test\.js › (바깥|다른 묶음)\s*$/.test(l)), false, `따라 실패한 묶음은 적지 않는다\n${out}`);
+    assert.equal(out.includes("문제 없음"), false, out);
+  }
+});
+
+test("도구 실행: 묶음이 실패한 실행에서는 --add를 붙여도 새 시험을 기준선에 등록하지 않는다", RUN, () => {
+  const baseline = { ...fixtureBaseline(), tests: ["test/h.test.js › 묶음 › 안쪽"], skips: {} };
+  const dir = project({ "test/h.test.js": HOOK_FAIL + 'require("node:test")("새로 쓴 시험", () => {});\n', "test/baseline.json": baseline });
+  const before = readBaseline(dir);
+  const r = cli(dir, ["--add", "0-5"]);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes("새 시험을 등록하지 않았습니다"), r.out);
+  assert.equal(readBaseline(dir), before);
+});
+
+test("도구 실행: 시험 프로그램이 0이 아닌 값으로 끝나면, 작업 요약에도 끝난 값을 적고 '문제 없음'이라고 하지 않는다", RUN, () => {
+  // 화면 출력은 앞의 '끝난 값 5' 시험이 확인한다. 여기서는 같은 상황의 작업 요약(GITHUB_STEP_SUMMARY)을 본다
+  const dir = project({ "test/a.test.js": FIXTURE, "test/baseline.json": fixtureBaseline() });
+  const preload = path.join(dir, "exit5.cjs");
+  fs.writeFileSync(preload, 'if (process.execArgv.includes("--test")) process.on("exit", () => { process.exitCode = 5; });\n');
+  const summary = path.join(dir, "summary.md");
+  const r = cli(dir, [], { ...preloadOption(preload), GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.code, 5, r.out);
+  const md = fs.readFileSync(summary, "utf8");
+  assert.ok(md.includes("시험 프로그램(node --test)이 실패로 끝났습니다 (끝난 값 5)"), md);
+  assert.equal(md.includes("문제 없음"), false, md);
 });
