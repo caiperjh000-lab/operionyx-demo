@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           node --version
-          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/fake-discord.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs tools/argv-case.mjs tools/check-fixtures.mjs; do
+          for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/fake-discord.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs tools/argv-case.mjs tools/check-fixtures.mjs tools/fake-claude-session.cjs tools/sanitize-stream.mjs tools/capture-stream-sample.mjs; do
             node --check "$f"
           done
       # Node 25.5 이상은 시험이 스스로 묶는다 (tools/fake-bin.mjs). 그보다 낮은 윈도우에서만 여기서 가짜 Claude 셋을 묶어
@@ -390,3 +390,11 @@ jobs:
         run: |
           claude --version
           node tools/real-claude-smoke.mjs
+      # 로그인 없는 진짜 Claude Code가 내는 줄의 모양을 정리해서 작업 요약에 적는다 (참고용 — OPX 0-2b).
+      # 원본은 이 기계의 임시 폴더에만 두고, 요약에는 tools/sanitize-stream.mjs로 정리한 모양만 적는다.
+      # 이 저장소 밖의 프로그램이 내는 것이라, 이 단계가 실패해도 확인 전체를 실패로 만들지 않는다.
+      - name: 진짜 Claude Code의 출력 모양 (로그인 없이, 참고용)
+        if: always() && env.FULL == 'true' && env.CLAUDE_READY == 'true'
+        continue-on-error: true
+        shell: bash
+        run: node tools/capture-stream-sample.mjs 10-nologin --out "$RUNNER_TEMP/stream-sample" --report "$GITHUB_STEP_SUMMARY"
