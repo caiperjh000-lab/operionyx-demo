@@ -1,4 +1,4 @@
-# 깃허브가 빌려주는 윈도우 PC와 우분투 PC에서 이 저장소가 실제로 도는지 확인한다.
+# 깃허브가 빌려주는 윈도우 PC와 우분투 PC(그리고 참고용으로 macOS)에서 이 저장소가 실제로 도는지 확인한다.
 # main에 올리거나 PR을 열면 자동으로 돌고, 직접 돌릴 수도 있다 (Actions 탭 → 윈도우·우분투 확인 → Run workflow).
 # 공개 저장소에서는 무료다. 비공개로 바꾸면 무료 사용 시간을 쓰므로(윈도우는 2배로 계산),
 # 자동 실행을 끄려면 아래 on: 에서 push와 pull_request를 지우면 된다.
@@ -24,9 +24,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-24.04]
-        # 20: 이 봇이 도는 가장 낮은 버전, 26: 지금의 LTS (윈도우에서 가짜 Claude 흐름 시험까지 돈다)
-        node: [20, 26]
+        # 20: 이 봇이 도는 가장 낮은 버전, 22 · 24: 그 사이의 LTS, 26: 지금의 LTS
+        node: [20, 22, 24, 26]
+        include:
+          # 22.15.1과 22.16.0: 내장 SQLite의 사본 기능(22.16부터)이 없는 마지막 버전과 처음 생긴 버전 (그때그때의 최신 22로는 경계를 볼 수 없어 고정한다)
+          - os: ubuntu-24.04
+            node: 22.15.1
+          - os: ubuntu-24.04
+            node: 22.16.0
+          # macOS는 참고용이다: 처음 돌려 보는 곳이라, 실패해도 전체 확인을 실패로 만들지 않는다 (결과는 그대로 보고 사람이 판단한다).
+          # 깃허브가 빌려주는 macOS 가상 머신에서 도는 것이고, 실제 macOS 기기에서 확인한 것은 아니다.
+          - os: macos-latest
+            node: 24
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 20
     env:
       # 무거운 확인(실제 Claude Code 설치 등)은 한 버전에서만 한다
@@ -51,29 +62,40 @@ jobs:
           for f in bot.js security.js remote.js ui.js version.js scripts/setup.js scripts/run-logged.cjs tools/selftest.mjs tools/real-claude-smoke.mjs tools/fake-bin.mjs tools/fake-discord.mjs tools/check-tests.mjs tools/check-tests-lib.mjs tools/check-tests-reporter.mjs tools/argv-case.mjs tools/check-fixtures.mjs; do
             node --check "$f"
           done
-      # Node 25.5 이상은 시험이 스스로 묶는다 (tools/fake-bin.mjs). 그보다 낮은 버전에서만 여기서 묶어 준다.
-      # 묶는 도구(postject)를 npm에서 받아 오므로, 받는 쪽이 느리거나 막히면 5분 뒤 그만두고 넘어간다.
-      # 그때는 가짜 Claude를 쓰는 시험만 이 버전에서 건너뛴다 (Node 26에서는 그대로 돈다).
+      # Node 25.5 이상은 시험이 스스로 묶는다 (tools/fake-bin.mjs). 그보다 낮은 윈도우에서만 여기서 가짜 Claude 셋을 묶어
+      # FAKE_BIN_DIR로 넘긴다. 그러면 가짜 Claude를 쓰는 시험이 모두 이것을 쓰고, 결과표는 '가짜 Claude를 만들 수 없음' 사유의 건너뜀을 받아 주지 않는다.
+      # 묶는 도구(postject)를 npm에서 받아 오므로 받는 쪽 사정으로 실패할 수 있다. 모두 세 번까지 해 보고(처음 한 번과 다시 두 번), 그래도 안 되면 이 확인을 실패로 끝낸다
+      # (경고만 하고 넘어가면, 가짜 Claude를 쓰는 시험이 돌지 않았는데도 초록으로 끝나기 때문이다. 다시 돌리면 풀린다).
       - name: 가짜 Claude를 윈도우 실행 파일로 묶기 (가짜 Claude를 쓰는 시험도 윈도우에서 돌리려고)
-        id: fake
         if: runner.os == 'Windows' && matrix.node < 25
-        timeout-minutes: 5
-        continue-on-error: true
+        timeout-minutes: 10
         shell: bash
         run: |
-          echo '{"main":"tools/fake-claude.cjs","output":"sea.blob","disableExperimentalSEAWarning":true}' > sea.json
-          node --experimental-sea-config sea.json
-          mkdir -p "$RUNNER_TEMP/fake"
-          cp "$(node -p process.execPath)" "$RUNNER_TEMP/fake/fake-claude.exe"
-          npx --yes postject@1.0.0-alpha.6 "$RUNNER_TEMP/fake/fake-claude.exe" NODE_SEA_BLOB sea.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 --overwrite
-          rm sea.json sea.blob
-          echo "FAKE_CLAUDE_BIN=$(cygpath -w "$RUNNER_TEMP/fake/fake-claude.exe")" >> "$GITHUB_ENV"
-      - name: 가짜 Claude를 묶지 못했으면 알림
-        if: steps.fake.outcome == 'failure'
-        shell: bash
-        run: |
-          rm -f sea.json sea.blob
-          echo "::warning title=가짜 Claude 묶기 실패::묶는 도구를 받지 못했습니다 (이 저장소 밖의 문제). 이 버전에서는 가짜 Claude를 쓰는 시험을 건너뜁니다."
+          dir="$RUNNER_TEMP/fake"
+          mkdir -p "$dir"
+          build() { # $1: tools 폴더의 가짜 Claude, $2: 만들 실행 파일. 실패한 것을 다시 쓰지 않게, 매번 node 실행 파일부터 새로 복사한다
+            echo "{\"main\":\"$1\",\"output\":\"sea.blob\",\"disableExperimentalSEAWarning\":true}" > sea.json &&
+              node --experimental-sea-config sea.json &&
+              cp "$(node -p process.execPath)" "$2" &&
+              npx --yes postject@1.0.0-alpha.6 "$2" NODE_SEA_BLOB sea.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 --overwrite
+          }
+          for src in tools/fake-claude.cjs tools/fake-claude-script.cjs tools/fake-claude-session.cjs; do
+            exe="$dir/$(basename "$src" .cjs).exe"
+            ok=
+            for n in 1 2 3; do
+              if build "$src" "$exe"; then ok=1; break; fi
+              echo "묶기 실패 ($n번째): $src"
+              rm -f "$exe"
+              if [ "$n" -lt 3 ]; then sleep 20; fi
+            done
+            rm -f sea.json sea.blob
+            if [ -z "$ok" ]; then
+              echo "::error title=가짜 Claude 묶기 실패::$src 를 세 번 묶지 못했습니다 (묶는 도구를 받지 못했을 수 있습니다). 이 확인을 다시 돌려 주세요."
+              exit 1
+            fi
+          done
+          ls -l "$dir"
+          echo "FAKE_BIN_DIR=$(cygpath -w "$dir")" >> "$GITHUB_ENV"
       - name: 리눅스 - systemd 사용자 서비스를 쓸 수 있게 준비 (자동 시작 등록을 실제로 시험하려고)
         if: runner.os == 'Linux'
         run: |

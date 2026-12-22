@@ -541,6 +541,14 @@
         "test/argv-golden.test.js › 다시 찍기: 옛 글이 아직 쓰이면 있던 이름의 뜻을 바꾸지 않고, 둘로 갈라졌으면 하나만 옛 이름을 잇는다",
         "test/argv-golden.test.js › 다시 찍기: 역할의 순서가 바뀌거나 글이 갈라지면서 합쳐져도, 이을 수 있는 이름은 모두 잇는다"
       ]
+    },
+    {
+      "task": "0-5",
+      "tests": [
+        "test/check-tests.test.js › 가짜 Claude: 묶어 둔 폴더(FAKE_BIN_DIR)를 주면 그 안의 실행 파일을 쓰고, 없으면 직접 묶지 않으며, 윈도우가 아니면 폴더를 보지 않는다",
+        "test/check-tests.test.js › 비교: 가짜 Claude를 묶어 준 실행에서는 '가짜 Claude를 만들 수 없음' 사유로 건너뛸 수 없다",
+        "test/check-tests.test.js › 도구 실행: FAKE_BIN_DIR을 받은 실행에서는 '가짜 Claude를 만들 수 없음' 사유의 건너뜀이 실패가 된다"
+      ]
     }
   ],
   "reasons": {
@@ -897,6 +905,38 @@
         "test/install-scripts.test.js › 저장소: 줄바꿈이 섞여 올라간 파일이 없다",
         "test/install-scripts.test.js › 저장소: 지운 파일을 가리키는 곳이 없고, 잠금 파일을 올리지 않는다",
         "test/linux-bot-script.test.js › 깃에 실행 권한이 켜진 채로 올라가 있다 (./manage.sh로 바로 실행)"
+      ],
+      "확인용 서버(CI)의 리눅스에서, systemd 사용자 서비스를 쓸 수 있을 때만": [
+        "test/linux-bot-script.test.js › 자동 시작 등록 → systemd가 봇을 켬 → 끄기 → 등록 해제"
+      ]
+    },
+    "darwin": {
+      "윈도우에서만": [
+        "test/install-scripts.test.js › PowerShell 5.1이 세 파일을 오류 없이 읽는다 (깃허브에서 받은 LF 줄바꿈 그대로도)",
+        "test/install-scripts.test.js › 설치·설정 도우미(윈도우): 설정이 없고 물어볼 수 없으면 3으로 끝나고, 무엇을 하면 되는지 알려준다",
+        "test/install-scripts.test.js › 설치·설정 도우미(윈도우): 점검에서 고칠 것이 나오면 봇을 켜지 않는다. 다 맞으면 끝까지 간다",
+        "test/install-scripts.test.js › 설치·설정 도우미(윈도우): 물어볼 수 없고 '묻지 않고 진행'도 아니면, 프로그램을 받아 설치하지 않는다",
+        "test/install-scripts.test.js › 설치·설정 도우미(윈도우): 패키지 목록(package.json)이 바뀌었으면 패키지를 다시 맞춘다",
+        "test/install-scripts.test.js › 업데이트(윈도우): git으로 받은 폴더가 아니면 한 줄 설치로 바꾸는 방법을 알려준다",
+        "test/install-scripts.test.js › 업데이트(윈도우): 새 버전을 받고 패키지를 다시 맞춘다. 이미 최신이면 그렇다고 알려준다",
+        "test/install-scripts.test.js › 한 줄 설치(윈도우): 봇을 내려받고 설치·설정 도우미로 이어진다",
+        "test/install-scripts.test.js › 한 줄 설치(윈도우): 압축 파일로 받아 쓰던 폴더는 설정과 기록을 그대로 두고 새 버전으로 바꾼다",
+        "test/install-scripts.test.js › 한 줄 설치(윈도우): 봇과 상관없는 폴더는 건드리지 않고, 물어볼 수 없으면 쓰던 폴더도 바꾸지 않는다",
+        "test/install-scripts.test.js › 한 줄 설치(윈도우): 바꾸다가 끊긴 폴더는 이어서 바꾸고, 받아 오지 못하면 처음대로 돌려놓는다",
+        "test/install-scripts.test.js › 한 줄 설치(윈도우): 'irm … | iex' 한 줄이 도우미를 받아 실행하고, 받아 둔 파일을 지운다",
+        "test/windows-bot-run.test.js › 켜기 → 상태 → 끄기 (창 없이 뒤에서 돌고, 두 개가 켜지지 않는다)",
+        "test/windows-bot-run.test.js › 봇 폴더에서 node bot.js로 켠 봇은 찾고, 이름만 같은 다른 폴더의 bot.js는 건드리지 않는다",
+        "test/windows-bot-run.test.js › 링크(정션)로 연 폴더에서 켜도 그 봇을 찾고, 하나 더 켜지 않는다",
+        "test/windows-bot-run.test.js › 봇이 늦게 뜨는 PC에서 다시 켜도, 앞에 켰을 때의 로그를 보고 켜지지 않았다고 하지 않는다",
+        "test/windows-bot-run.test.js › manage.bat을 열 때 cmd가 내는 오류 글이 없다",
+        "test/windows-bot-run.test.js › 준비가 안 됐으면 켜지 않고 무엇을 해야 하는지 알려준다",
+        "test/check-tests.test.js › 도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘도, 처음 넣는 변경으로 잘못 알고 통과시키지 않는다",
+        "test/install-scripts.test.js › 업데이트(윈도우): 새 버전을 받은 뒤 도중에 실패했으면, 다시 할 때 '이미 최신'이라 하고 끝내지 않고 이어서 한다",
+        "test/windows-bot-run.test.js › 봇 폴더에서 'node .\\\\bot.js'나 'node bot'으로 켠 봇도 찾고, 하나 더 켜지 않는다",
+        "test/windows-bot-run.test.js › 관리자 권한으로 켜서 명령줄이 보이지 않는 봇은, 번호와 켜진 때가 맞으면 이 봇으로 친다"
+      ],
+      "리눅스에서만 확인": [
+        "test/startup.test.js › 리눅스: 봇이 보는 '무시하는 신호'가 실제와 같다 (SIGHUP을 무시하게 켠 경우)"
       ],
       "확인용 서버(CI)의 리눅스에서, systemd 사용자 서비스를 쓸 수 있을 때만": [
         "test/linux-bot-script.test.js › 자동 시작 등록 → systemd가 봇을 켬 → 끄기 → 등록 해제"

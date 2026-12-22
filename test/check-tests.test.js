@@ -751,6 +751,7 @@ function cli(dir, args = [], env = {}) {
   delete e.GITHUB_STEP_SUMMARY;
   delete e.CHECK_TESTS_BASE;
   delete e.CI;
+  delete e.FAKE_BIN_DIR;
   const r = spawnSync(process.execPath, [CLI, "--root", dir, ...args], { encoding: "utf8", env: { ...e, ...env }, windowsHide: true, timeout: 120_000 });
   return { code: r.status, out: `${r.stdout || ""}${r.stderr || ""}` };
 }
@@ -1651,4 +1652,54 @@ test("도구 실행: 기준선 파일의 경로를 대소문자만 다르게 줘
   const r = cli(dir, ["--baseline", path.join(dir, "TEST", "Baseline.json"), "--base", "HEAD"]);
   assert.equal(r.code, 1, r.out);
   assert.ok(r.out.includes("기준선 파일: 기준선 시험 목록(tests)이 바뀌었습니다"), r.out);
+});
+
+// ── 묶어 둔 가짜 Claude (0-5) ─────────────────────────
+// 윈도우의 Node.js 25.5 미만에서는 시험이 가짜 Claude를 스스로 묶지 못한다. 자동 확인이 미리 묶어 FAKE_BIN_DIR로 넘기면,
+// 가짜 Claude를 쓰는 시험이 모두 그것을 쓰고, 그 실행에서는 '만들 수 없음' 사유로 건너뛸 수 없다 (묶었는데 안 돈 것을 숨기지 않게).
+import { fakeClaudeBin } from "../tools/fake-bin.mjs";
+
+test("가짜 Claude: 묶어 둔 폴더(FAKE_BIN_DIR)를 주면 그 안의 실행 파일을 쓰고, 없으면 직접 묶지 않으며, 윈도우가 아니면 폴더를 보지 않는다", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fake-bins-")));
+  made.push(dir);
+  for (const name of ["fake-claude", "fake-claude-script"]) fs.writeFileSync(path.join(dir, `${name}.exe`), "");
+  const win = { env: { FAKE_BIN_DIR: dir }, platform: "win32" };
+  assert.equal(fakeClaudeBin("fake-claude.cjs", win), path.join(dir, "fake-claude.exe"));
+  assert.equal(fakeClaudeBin(undefined, win), path.join(dir, "fake-claude-script.exe"), "이름을 주지 않으면 대본용");
+  assert.equal(fakeClaudeBin("fake-claude-session.cjs", win), null, "묶은 폴더에 없으면 null (부르는 쪽이 건너뛰고, 결과표가 그 건너뜀을 받아 주지 않는다)");
+  const elsewhere = fakeClaudeBin("fake-claude-session.cjs", { env: { FAKE_BIN_DIR: dir }, platform: "linux" });
+  assert.ok(elsewhere && !elsewhere.startsWith(dir) && elsewhere.endsWith("fake-claude-session.cjs"), String(elsewhere));
+  const plain = fakeClaudeBin("fake-claude-session.cjs", { env: {}, platform: "linux" });
+  assert.equal(plain, elsewhere, "폴더를 주지 않으면 지금처럼 스크립트를 그대로 쓴다");
+});
+
+const FAKE_REASON = "가짜 Claude 실행 파일을 만들 수 없음 (윈도우는 Node 25.5 이상 필요)";
+test("비교: 가짜 Claude를 묶어 준 실행에서는 '가짜 Claude를 만들 수 없음' 사유로 건너뛸 수 없다", () => {
+  const b = BASE();
+  b.reasons[FAKE_REASON] = { on: [], when: "windows-node-below-25.5", why: "시험용으로 만든 사유" };
+  b.skips.env[FAKE_REASON] = [A + "하나"];
+  const run = { ...WIN, [A + "하나"]: ["skip", FAKE_REASON] };
+  const old = W("win32", { node: "v20.20.2", ci: true });
+  assert.equal(countProblems(problemsOf(run, old, b)), 0, "묶어 주지 않았으면 지금처럼 통한다");
+  assert.deepEqual(problemsOf(run, old, b).envSkipped, [{ id: A + "하나", reason: FAKE_REASON }]);
+  assert.deepEqual(problemsOf(run, { ...old, fakeBins: true }, b).conditionFalse, [{ id: A + "하나", reason: FAKE_REASON }]);
+});
+
+test("도구 실행: FAKE_BIN_DIR을 받은 실행에서는 '가짜 Claude를 만들 수 없음' 사유의 건너뜀이 실패가 된다", RUN, () => {
+  const baseline = fixtureBaseline(["가짜가 필요한 시험"]);
+  baseline.reasons["가짜 없음"] = { on: [], when: "windows-node-below-25.5", why: "시험용으로 만든 사유" };
+  baseline.skips.env["가짜 없음"] = ["test/a.test.js › 가짜가 필요한 시험"];
+  const body = FIXTURE + 'test("가짜가 필요한 시험", { skip: "가짜 없음" }, () => {});\n';
+  const dir = project({ "test/a.test.js": body, "test/baseline.json": baseline });
+  const refused = (r) => r.out.includes("이 환경에서는 통하지 않는 사유로 건너뜀: test/a.test.js › 가짜가 필요한 시험 (사유: 가짜 없음)");
+  // 넘겨주지 않았으면: 윈도우의 Node.js 25.5 미만에서만 통한다 (자동 확인의 윈도우 Node.js 20 · 22 · 24에서 둘의 차이가 실제로 확인된다)
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  const cannotBuildFake = process.platform === "win32" && (major < 25 || (major === 25 && minor < 5));
+  const plain = cli(dir);
+  assert.equal(refused(plain), !cannotBuildFake, plain.out);
+  assert.equal(plain.code, cannotBuildFake ? 0 : 1, plain.out);
+  // 넘겨줬으면: 어디서든 통하지 않는다
+  const r = cli(dir, [], { FAKE_BIN_DIR: dir });
+  assert.equal(r.code, 1, r.out);
+  assert.ok(refused(r), r.out);
 });

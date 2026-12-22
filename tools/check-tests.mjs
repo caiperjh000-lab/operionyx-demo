@@ -228,7 +228,7 @@ function main(argv) {
   const platform = process.platform;
   const gitExe = findOnPath("git", process.env.PATH, { platform, isFile });
   // 어디서 돌렸는지. 환경 사유(예: 'git이 없음')가 지금 정말 맞는 말인지 볼 때 쓴다
-  const where = { platform, node: process.version, ci: Boolean(process.env.CI), git: Boolean(gitExe), gitCheckout: fs.existsSync(path.join(root, ".git")) };
+  const where = { platform, node: process.version, ci: Boolean(process.env.CI), git: Boolean(gitExe), gitCheckout: fs.existsSync(path.join(root, ".git")), fakeBins: Boolean(process.env.FAKE_BIN_DIR) };
   const result = classify(events, root);
   let problems = compare(result, baseline, where);
   const notes = [];

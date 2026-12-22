@@ -10,8 +10,12 @@
   "lines": [],
   "tools": [
     {
-      "file": "tools/fake-claude-script.cjs",
-      "reason": "0-2: 받은 인자 전체 · 환경변수 이름 · 표준 입력의 지문을 기록하고, 고장을 흉내 내는 단계(result · exit · hang)와 표준 입력이 닫히는 때를 보는 단계(watchStdin)를 더함"
+      "file": "tools/fake-bin.mjs",
+      "reason": "0-5: 윈도우에서 FAKE_BIN_DIR이 있으면 미리 묶어 둔 <이름>.exe를 쓴다 (없으면 null, 직접 묶지 않음). 운영체제와 환경변수를 시험에서 넘길 수 있게 선택 인자를 더함. 주지 않으면 지금과 같다."
+    },
+    {
+      "file": "tools/check-tests-lib.mjs",
+      "reason": "0-5: 'windows-node-below-25.5' 조건이 묶어 둔 가짜 Claude를 받은 실행(fakeBins)에서는 거짓이 되게 함. 묶었는데도 건너뛴 시험을 숨기지 않으려는 것."
     }
   ]
 }

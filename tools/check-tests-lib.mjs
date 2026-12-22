@@ -107,7 +107,7 @@ export function classify(events, root) {
 // ── 환경 조건 ─────────────────────────────────────────
 // 사유에 when이 붙어 있으면, 그 사유는 아래 조건이 참인 환경에서만 통한다.
 // 조건은 여기(코드)에만 있고, 기준선 파일에서는 이름으로 고르기만 한다.
-// where = { platform, node, ci, git, gitCheckout }: 어디서 돌렸는지 (check-tests.mjs가 알아낸다)
+// where = { platform, node, ci, git, gitCheckout, fakeBins }: 어디서 돌렸는지 (check-tests.mjs가 알아낸다). fakeBins: 묶어 둔 가짜 Claude를 받았는지 (FAKE_BIN_DIR)
 // 자동 확인(CI)에는 git이 있고 git으로 받은 폴더에서 돌기 때문에, 그런 사유는 자동 확인에서 통하지 않는다.
 function nodeBelow(version, major, minor) {
   const m = /^v?(\d+)\.(\d+)\./.exec(String(version ?? ""));
@@ -118,7 +118,8 @@ const CONDITIONS = {
   "git-missing": (w) => !w.ci && !w.git, // git이 설치되지 않은 개인 PC
   "not-a-git-checkout": (w) => !w.ci && (!w.git || !w.gitCheckout), // 압축 파일로 받은 폴더 (git이 없어도 같은 사유로 건너뛴다)
   "not-ci": (w) => !w.ci, // 자동 확인에서만 도는 시험
-  "windows-node-below-25.5": (w) => w.platform === "win32" && nodeBelow(w.node, 25, 5), // 가짜 Claude를 실행 파일로 묶을 수 없는 환경
+  // 가짜 Claude를 실행 파일로 묶을 수 없는 환경. 자동 확인이 묶어 넘겨준 실행에서는 아니다 (묶었는데도 건너뛰었으면 숨기지 않는다)
+  "windows-node-below-25.5": (w) => w.platform === "win32" && nodeBelow(w.node, 25, 5) && !w.fakeBins,
 };
 const holds = (when, where) => Object.hasOwn(CONDITIONS, when) && CONDITIONS[when](where) === true;
 
