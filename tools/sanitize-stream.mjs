@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 // 알려진 도구 이름 (이것만 그대로 둔다. MCP 도구 등 그 밖의 이름은 서버 이름이 드러날 수 있어 <도구>로)
 export const KNOWN_TOOLS = new Set([
   "Agent", "AskUserQuestion", "Bash", "BashOutput", "Edit", "ExitPlanMode", "Glob", "Grep", "KillShell", "MultiEdit",
-  "NotebookEdit", "Read", "Skill", "SlashCommand", "Task", "TodoWrite", "WebFetch", "WebSearch", "Write",
+  "NotebookEdit", "Read", "Skill", "SlashCommand", "Task", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TodoWrite",
+  "WebFetch", "WebSearch", "Write",
 ]);
 // 값을 그대로 두는 칸 (종류를 나타내는 낱말)
 const WORD_KEYS = new Set(["type", "subtype", "role", "model", "permissionMode", "stop_reason", "service_tier", "apiKeySource", "output_style", "claude_code_version", "behavior", "status"]);

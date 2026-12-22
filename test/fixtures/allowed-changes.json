@@ -7,6 +7,17 @@
     "실제로 달라지지 않은 항목이 남아 있으면 실패한다. 변경이 main에 합쳐진 뒤의 다음 변경에서는 지난 항목을 비운다."
   ],
   "cases": [],
-  "lines": [],
+  "lines": [
+    {
+      "file": "test/stream-shape.test.js",
+      "line": "    { do: [ask(\"a1\", \"rm -rf ./x\"), { waitControl: \"a1\" }, ask(\"a2\", \"echo one\"), { waitControl: \"a2\" }, ask(\"a3\", \"echo two\"), { waitControl: \"a3\" }, { emit: { type: \"result\", subtype: \"success\", is_error: false, result: \"끝\", session_id: \"s\", num_turns: 1, usage: {} } }] },",
+      "reason": "채집 도구 05의 명령을 echo에서 mkdir로 바꿈 (echo는 Claude Code가 읽기 전용으로 묻지 않고 허용해서 실제 채집에서 승인 요청이 생기지 않았다). 시험이 하는 일은 같고 명령 글만 바뀜."
+    },
+    {
+      "file": "test/stream-shape.test.js",
+      "line": "  fs.writeFileSync(env.FAKE_STEPS, JSON.stringify([{ do: [ask(\"b1\", \"echo one\"), { waitControl: \"b1\" }, ask(\"b2\", \"echo two\"), { waitControl: \"b2\" }, steps[0].do.at(-1)] }]));",
+      "reason": "위와 같은 이유로 05의 명령 글만 echo에서 mkdir로 바꿈."
+    }
+  ],
   "tools": []
 }

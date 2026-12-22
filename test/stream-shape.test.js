@@ -231,7 +231,7 @@ test("채집 도구: 승인 요청은 정해 둔 도구와 명령이 똑같을 �
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "capture-approval-"));
   const ask = (id, command) => ({ emit: { type: "control_request", request_id: id, request: { subtype: "can_use_tool", tool_name: "Bash", input: { command } } } });
   const steps = [
-    { do: [ask("a1", "rm -rf ./x"), { waitControl: "a1" }, ask("a2", "echo one"), { waitControl: "a2" }, ask("a3", "echo two"), { waitControl: "a3" }, { emit: { type: "result", subtype: "success", is_error: false, result: "끝", session_id: "s", num_turns: 1, usage: {} } }] },
+    { do: [ask("a1", "rm -rf ./x"), { waitControl: "a1" }, ask("a2", "mkdir one"), { waitControl: "a2" }, ask("a3", "mkdir two"), { waitControl: "a3" }, { emit: { type: "result", subtype: "success", is_error: false, result: "끝", session_id: "s", num_turns: 1, usage: {} } }] },
   ];
   fs.writeFileSync(path.join(dir, "steps.json"), JSON.stringify(steps));
   const env = { CLAUDE_BIN: FAKE, FAKE_STEPS: path.join(dir, "steps.json"), FAKE_CALLS: path.join(dir, "calls.jsonl"), FAKE_LINES: path.join(dir, "lines.jsonl") };
@@ -241,7 +241,7 @@ test("채집 도구: 승인 요청은 정해 둔 도구와 명령이 똑같을 �
   assert.deepEqual(answers.map((a) => [a.request_id, a.response.behavior]), [["a1", "deny"], ["a2", "deny"], ["a3", "deny"]], "정해 둔 첫 답(허용)은 '똑같은 첫 요청'에만 쓴다");
   fs.writeFileSync(env.FAKE_CALLS, "");
   fs.rmSync(env.FAKE_LINES);
-  fs.writeFileSync(env.FAKE_STEPS, JSON.stringify([{ do: [ask("b1", "echo one"), { waitControl: "b1" }, ask("b2", "echo two"), { waitControl: "b2" }, steps[0].do.at(-1)] }]));
+  fs.writeFileSync(env.FAKE_STEPS, JSON.stringify([{ do: [ask("b1", "mkdir one"), { waitControl: "b1" }, ask("b2", "mkdir two"), { waitControl: "b2" }, steps[0].do.at(-1)] }]));
   fs.rmSync(env.FAKE_CALLS);
   const r2 = tool(["05-approval", "--out", path.join(dir, "out2")], env);
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);

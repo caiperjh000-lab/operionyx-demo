@@ -27,6 +27,9 @@ const BOT_OWNER = [
   "--disallowedTools", "Read(./.env),Edit(./.env),Write(./.env)",
   "--append-system-prompt", "작업이 끝나면 한 줄로 보고해라.",
 ];
+// 할 일 목록 도구: 이 버전부터 TodoWrite는 기본으로 꺼져 있고 이 넷으로 바뀌었다 (--tools에 적으면 켜진다)
+const TASK_TOOLS = "Read,TaskCreate,TaskGet,TaskList,TaskUpdate";
+// 04 · 05는 echo 같은 읽기 전용 명령을 쓰면 안 된다: Claude Code가 묻지 않고 바로 허용해서 거부 · 승인 요청이 생기지 않는다
 const QUIET = ["--permission-mode", "default", "--permission-prompts", "none", "--strict-mcp-config", "--no-chrome"];
 
 // 경우: args(모델 · 금액 상한 앞의 인자), prompt, files(작업 폴더에 미리 만들 파일),
@@ -36,12 +39,12 @@ export const CASES = {
   "01-text-only": { about: "도구 없이 답만", stream: true, args: [...STREAM, ...QUIET, "--tools", ""], prompt: "도구를 쓰지 말고 '안녕하세요'라고만 답해." },
   "02-read-file": { about: "파일 하나 읽기", stream: true, files: { "a.txt": "첫 줄\n둘째 줄\n" }, args: [...STREAM, ...QUIET, "--tools", "Read", "--allowedTools", "Read"], prompt: "a.txt를 읽고 첫 줄만 그대로 말해." },
   "03-write-file": { about: "파일 하나 만들기", stream: true, args: [...STREAM, "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--strict-mcp-config", "--no-chrome", "--tools", "Write"], prompt: "b.txt 파일을 만들고 내용은 '확인' 한 단어만 써." },
-  "04-denied-tool": { about: "허용되지 않은 도구를 쓰려다 거부됨", stream: true, args: [...STREAM, ...QUIET, "--tools", "Bash"], prompt: "Bash 도구로 'echo hi'를 실행해 봐. 거부되면 다시 시도하지 말고 그렇다고만 말해." },
-  "05-approval": { about: "승인 요청이 오고 허용 · 거부로 답함", stream: true, answer: [{ allow: { tool: "Bash", command: "echo one" } }, "deny"], args: [...STREAM, "--permission-mode", "default", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--strict-mcp-config", "--no-chrome", "--tools", "Bash"], prompt: "Bash 도구로 'echo one'을 실행하고, 그다음 'echo two'를 실행해. 거부되면 다시 시도하지 말고 결과만 말해." },
+  "04-denied-tool": { about: "허용되지 않은 도구를 쓰려다 거부됨", stream: true, args: [...STREAM, ...QUIET, "--tools", "Bash"], prompt: "Bash 도구로 'mkdir d'를 실행해 봐. 거부되면 다시 시도하지 말고 그렇다고만 말해." },
+  "05-approval": { about: "승인 요청이 오고 허용 · 거부로 답함", stream: true, answer: [{ allow: { tool: "Bash", command: "mkdir one" } }, "deny"], args: [...STREAM, "--permission-mode", "default", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--strict-mcp-config", "--no-chrome", "--tools", "Bash"], prompt: "Bash 도구로 'mkdir one'을 실행하고, 그다음 'mkdir two'를 실행해. 거부되면 다시 시도하지 말고 결과만 말해." },
   "06-max-turns": { about: "최대 턴에 걸림", stream: true, files: { "a.txt": "a\n", "b.txt": "b\n" }, args: [...STREAM, ...QUIET, "--tools", "Read", "--allowedTools", "Read", "--max-turns", "1"], prompt: "a.txt를 읽고, 그다음 b.txt를 읽은 뒤, 두 파일의 내용을 말해." },
   "07-missing-session": { about: "없는 대화를 이어가려 함", stream: true, args: [...STREAM, ...QUIET, "--tools", "", "--resume", "00000000-0000-4000-8000-000000000000"], prompt: "안녕" },
   "08-unknown-option": { about: "모르는 옵션", stream: true, args: [...STREAM, ...QUIET, "--no-such-option-for-test"], prompt: "안녕" },
-  "09-todo-list": { about: "여러 단계짜리 요청 (Claude가 스스로 적는 할 일 목록의 도구 이름과 모양)", stream: true, files: { "a.txt": "a\n" }, args: [...STREAM, ...QUIET, "--tools", "Read,TodoWrite", "--allowedTools", "Read,TodoWrite"], prompt: "먼저 할 일 목록 도구로 세 단계(읽기, 세기, 보고)를 적은 뒤, a.txt를 읽고 글자 수를 세어 보고해." },
+  "09-todo-list": { about: "여러 단계짜리 요청 (Claude가 스스로 적는 할 일 목록의 도구 이름과 모양)", stream: true, files: { "a.txt": "a\n" }, args: [...STREAM, ...QUIET, "--tools", TASK_TOOLS, "--allowedTools", TASK_TOOLS], prompt: "먼저 TaskCreate 도구로 세 단계(읽기, 세기, 보고)를 할 일로 적은 뒤, a.txt를 읽고 글자 수를 세어 보고해." },
   "10-nologin": { about: "로그인 안 됨 (자동 확인의 기계에서만)", stream: true, ciOnly: true, args: [...STREAM, ...QUIET, "--tools", ""], prompt: "안녕" },
   "11-bot-new": { about: "봇과 같은 인자로 새 대화 (이어가기 한 쌍의 첫째)", stream: true, args: [...STREAM, ...BOT_OWNER], prompt: "도구를 쓰지 말고 숫자 1만 답해." },
   "12-bot-resume": { about: "11의 대화를 이어 감 (금액 · 모델별 사용량이 대화 누계인지)", stream: true, resumeFrom: "11-bot-new", args: [...STREAM, ...BOT_OWNER], prompt: "도구를 쓰지 말고 숫자 2만 답해." },
