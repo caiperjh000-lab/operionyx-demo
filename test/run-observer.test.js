@@ -45,7 +45,11 @@ Object.assign(process.env, {
 delete process.env.TOTP_SECRET;
 delete process.env.FAKE_CHILD_DEPTH;
 const bot = skip ? null : await import("../bot.js");
-after(() => bot?.setRunObserver(null));
+// 시험마다 가짜 Claude 복사본(약 100MB)을 임시 폴더에 만드므로, 끝나면 폴더째 지운다 (윈도우에서 잠깐 잠겨 있으면 몇 번 다시 시도)
+after(() => {
+  bot?.setRunObserver(null);
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
 
 const readJsonl = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
