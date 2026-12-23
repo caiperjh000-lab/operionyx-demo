@@ -614,6 +614,12 @@
         "test/stream-shape.test.js › 샘플 정리: 출력이 비어 있으면 빈 채로 둔다 (줄바꿈 하나도 붙이지 않는다)",
         "test/stream-shape.test.js › 샘플 정리: 칸 이름 자리에 있는 도구 호출 번호도 같은 자리 표시로 바꾸고, 검사는 그런 번호 모양을 찾는다"
       ]
+    },
+    {
+      "task": "0-2b-3",
+      "tests": [
+        "test/stream-path.test.js › 대본 자료: 호출별 사용량(iterations)이 여럿이면 마지막 호출의 입력량을 지금 대화 크기로 저장한다"
+      ]
     }
   ],
   "reasons": {
