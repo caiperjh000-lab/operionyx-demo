@@ -1584,7 +1584,8 @@ export async function runClaude(cid, prompt, opts = {}) {
   }
   inFlight += 1;
   try {
-    const r = await runOnce(cid, prompt, opts);
+    const obs = runObserver ? makeObserver(runObserver, cid, opts.role ?? "work") : null;
+    const r = await runOnce(cid, prompt, opts, obs);
     if (["work", "schedule"].includes(opts.role ?? "work")) {
       // 실패한 일도 그 전에 기억을 바꿨을 수 있다
       const before = knownNotes;
@@ -1592,6 +1593,7 @@ export async function runClaude(cid, prompt, opts = {}) {
       if (r.rec) r.rec.notes = [...readLine(r.rec.read, before), ...notes];
       else if (notes.length) r.text += `\n${notes.map((n) => `-# ${n}`).join("\n")}`;
     }
+    if (obs) observe(obs, "end", () => [structuredClone(r)]);
     return r;
   } finally {
     inFlight -= 1;
@@ -1599,7 +1601,63 @@ export async function runClaude(cid, prompt, opts = {}) {
 }
 let inFlight = 0; // 시작해서 아직 사용량을 적지 않은 실행의 수
 
-async function runOnce(cid, prompt, opts) {
+// ── 실행을 지켜보는 자리 (OPX 0-11) ─────────────────────────
+// 지켜보는 쪽(새 화면, 지능 기능의 기록 등)이 Claude 실행을 바꾸지 않고 볼 수 있게 한다.
+// 등록한 쪽이 없으면(기본) 아무 일도 하지 않는다: 아래의 알리는 줄은 모두 `if (obs)` 안에 있다.
+// 지켜보는 쪽에는 봇이 쓰는 원본을 넘기지 않는다(인자는 얼린 복사본, 줄은 다시 읽은 값, 결과는 통째 복사본).
+// 지켜보는 쪽을 기다리지 않고, 그 오류(Promise의 거절 포함)는 삼킨 뒤 횟수만 센다.
+let runObserver = null; // factory(cid, role) → 지켜보는 쪽 | null (동기 함수)
+let observerErrors = 0;
+const countObserverError = () => void (observerErrors += 1);
+
+/** 지켜보는 쪽을 등록한다 (null이면 풀기). 다음 실행부터 적용된다. */
+export function setRunObserver(factory) {
+  runObserver = typeof factory === "function" ? factory : null;
+}
+/** 지켜보는 쪽이 낸 오류의 수 (시험용) */
+export const runObserverErrors = () => observerErrors;
+
+// 실행 하나를 지켜볼 쪽을 만든다. 공장 함수는 동기여야 한다: Promise를 돌려주면 약속 위반으로 한 번 세고 지켜보지 않는다.
+function makeObserver(factory, cid, role) {
+  try {
+    const obs = factory(cid, role);
+    if (obs === null || obs === undefined) return null;
+    if (typeof obs !== "object" && typeof obs !== "function") {
+      countObserverError();
+      return null;
+    }
+    const then = obs.then;
+    if (typeof then === "function") {
+      countObserverError();
+      try {
+        then.call(obs, undefined, () => {}); // 거절은 받아 두되 두 번 세지 않는다
+      } catch {}
+      return null;
+    }
+    return obs;
+  } catch {
+    countObserverError();
+    return null;
+  }
+}
+
+// 지켜보는 쪽의 함수 하나를 부른다. 함수 찾기 → 넘길 값 준비(prep) → 부르기 → 거절 받기를 한 덩어리 안에서 한다.
+// 그 함수가 없으면 값도 준비하지 않는다.
+function observe(obs, name, prep) {
+  try {
+    const fn = obs[name];
+    if (typeof fn !== "function") return;
+    const out = fn.apply(obs, prep());
+    if (out !== null && (typeof out === "object" || typeof out === "function")) {
+      const then = out.then;
+      if (typeof then === "function") then.call(out, undefined, countObserverError);
+    }
+  } catch {
+    countObserverError();
+  }
+}
+
+async function runOnce(cid, prompt, opts, obs = null) {
   const {
     resume = true,
     tools = ALLOWED_TOOLS,
@@ -1683,6 +1741,7 @@ async function runOnce(cid, prompt, opts) {
   // 셸 명령을 샌드박스 안에서만 실행 (봇 폴더·로그인 정보는 읽기 금지, 네트워크는 허용한 곳만)
   if (SANDBOX_SETTINGS) args.push("--settings", SANDBOX_SETTINGS);
   args.push(...CLAUDE_EXTRA_ARGS);
+  if (obs) observe(obs, "args", () => [Object.freeze([...args]), { stream, model: model || null, resumed: !!sess.id, role, attempt: retried ? 2 : 1 }]);
 
   // API 키가 있으면 구독 대신 API로 과금되므로 제거. 봇 토큰과 잠금 비밀값도 넘기지 않는다
   // (넘기면 Claude가 실행하는 명령이 환경변수에서 읽어 갈 수 있다).
@@ -1773,8 +1832,10 @@ async function runOnce(cid, prompt, opts) {
     try {
       ev = JSON.parse(line);
     } catch {
+      if (obs) observe(obs, "badLine", () => [Buffer.byteLength(line, "utf8")]);
       return; // JSON이 아닌 줄은 무시
     }
+    if (obs) observe(obs, "event", () => [JSON.parse(line)]);
     if (ev.type === "system" && ev.subtype === "init") {
       if (memory) useMemoryDir(ev.memory_paths?.auto);
       startedId = ev.session_id || "";
@@ -1816,6 +1877,7 @@ async function runOnce(cid, prompt, opts) {
       onSpawn: (c) => {
         child = c;
         running.set(cid, c);
+        if (obs && c.pid) observe(obs, "spawn", () => [{ pid: c.pid, file: CLAUDE_PATH }]);
       },
     });
   } finally {
@@ -1825,6 +1887,7 @@ async function runOnce(cid, prompt, opts) {
     await progress?.done(); // 답변을 올리기 전에 상태 메시지를 지운다
   }
   const { code, stdout, stderr } = res;
+  if (obs) observe(obs, "exit", () => [{ code, timedOut, cancelled: cancelled.has(cid), gotResult: stream ? !!resultEv : null }]);
   const count = () => child?.pid && countRun(role); // 아래에서, 대화가 사라져 아무것도 하지 못한 시도만 빼고 센다
   // 새 대화의 첫 작업이 도중에 끊겨도, 다음에 "계속해줘"라고 하면 그 대화를 이어 가게 ID를 적어 둔다
   const keepStarted = () => {
@@ -1858,7 +1921,7 @@ async function runOnce(cid, prompt, opts) {
     saveJson(SESSIONS_FILE, sessions);
     // 요약할 대화가 사라졌으면 다시 하지 않는다: 새 대화에는 내용이 없어 빈 요약이 기억으로 남는다
     if (role === "summary") return { text: "이어 가던 대화를 찾을 수 없어요.", ok: false, rec: null, gone: true };
-    return runOnce(cid, prompt, { ...opts, retried: true });
+    return runOnce(cid, prompt, { ...opts, retried: true }, obs);
   }
   count();
 
